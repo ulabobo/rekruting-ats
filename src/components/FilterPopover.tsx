@@ -8,6 +8,9 @@ export interface FilterState {
   branches: string[];
   positions: string[];
   sources: string[];
+  gender: "" | "erkak" | "ayol";
+  ageMin: string;
+  ageMax: string;
   onlyDuplicates: boolean;
   onlySlaBreach: boolean;
 }
@@ -32,6 +35,8 @@ export default function FilterPopover({
     value.branches.length +
     value.positions.length +
     value.sources.length +
+    (value.gender ? 1 : 0) +
+    (value.ageMin || value.ageMax ? 1 : 0) +
     (value.onlyDuplicates ? 1 : 0) +
     (value.onlySlaBreach ? 1 : 0);
 
@@ -50,6 +55,9 @@ export default function FilterPopover({
       branches: [],
       positions: [],
       sources: [],
+      gender: "",
+      ageMin: "",
+      ageMax: "",
       onlyDuplicates: false,
       onlySlaBreach: false,
     };
@@ -112,14 +120,122 @@ export default function FilterPopover({
             </button>
           </span>
         ))}
+        {value.gender && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-violet-600 px-2.5 py-1 text-[11px] font-semibold text-white">
+            {value.gender === "erkak"
+              ? lang === "ru"
+                ? "Пол: Мужской"
+                : "Jinsi: Erkak"
+              : lang === "ru"
+              ? "Пол: Женский"
+              : "Jinsi: Ayol"}
+            <button onClick={() => onChange({ ...value, gender: "" })}>
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        )}
+        {(value.ageMin || value.ageMax) && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white">
+            {lang === "ru" ? "Возраст" : "Yosh"}: {value.ageMin || "16"}–{value.ageMax || "65"}
+            <button onClick={() => onChange({ ...value, ageMin: "", ageMax: "" })}>
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        )}
       </div>
 
       {open && (
-        <div className="absolute left-0 z-40 mt-2 w-80 sm:w-96 rounded-2xl border border-slate-100 bg-white shadow-[0_20px_50px_rgba(15,23,42,0.16)]">
+        <div className="absolute left-0 z-40 mt-2 max-h-[78vh] w-80 overflow-y-auto rounded-2xl border border-slate-100 bg-white shadow-[0_20px_50px_rgba(15,23,42,0.16)] sm:w-96">
           {/* Small top pointer */}
           <div className="absolute -top-1.5 left-6 h-3 w-3 rotate-45 border-l border-t border-slate-100 bg-white" />
 
           <div className="space-y-4 p-5 text-xs">
+            {/* Jinsi & Yoshi */}
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3">
+              <div>
+                <p className="mb-1.5 font-bold text-slate-800">
+                  {lang === "ru" ? "Пол кандидата" : "Jinsi"}
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      ["", lang === "ru" ? "Все" : "Barchasi"],
+                      ["erkak", lang === "ru" ? "Мужской" : "Erkak"],
+                      ["ayol", lang === "ru" ? "Женский" : "Ayol"],
+                    ] as const
+                  ).map(([code, lbl]) => (
+                    <button
+                      key={code || "all"}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, gender: code })}
+                      className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
+                        draft.gender === code
+                          ? "bg-[#4f7df3] text-white shadow-2xs"
+                          : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 font-bold text-slate-800">
+                  {lang === "ru" ? "Возраст (от — до)" : "Yoshi (dan — gacha)"}
+                </p>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={16}
+                    max={70}
+                    placeholder={lang === "ru" ? "От (18)" : "Dan (18)"}
+                    value={draft.ageMin}
+                    onChange={(e) => setDraft({ ...draft, ageMin: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#4f7df3] focus:outline-none"
+                  />
+                  <span className="font-bold text-slate-400">—</span>
+                  <input
+                    type="number"
+                    min={16}
+                    max={70}
+                    placeholder={lang === "ru" ? "До (45)" : "Gacha (45)"}
+                    value={draft.ageMax}
+                    onChange={(e) => setDraft({ ...draft, ageMax: e.target.value })}
+                    className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-[#4f7df3] focus:outline-none"
+                  />
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {[
+                    { label: "18–25", min: "18", max: "25" },
+                    { label: "26–35", min: "26", max: "35" },
+                    { label: "36+", min: "36", max: "" },
+                  ].map((preset) => {
+                    const isSel = draft.ageMin === preset.min && draft.ageMax === preset.max;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          setDraft({
+                            ...draft,
+                            ageMin: isSel ? "" : preset.min,
+                            ageMax: isSel ? "" : preset.max,
+                          })
+                        }
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold transition ${
+                          isSel
+                            ? "bg-emerald-600 text-white"
+                            : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
             {/* Filiallar */}
             <div>
               <p className="mb-2 font-bold text-slate-800">

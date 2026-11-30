@@ -27,6 +27,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { AtsDatabase, Language, TrackType, User } from "@/types/ats";
 import { TRACK_CONFIGS, getStageLabel, getTrackTitle } from "@/lib/stages";
@@ -144,6 +145,9 @@ export default function AtsDashboard({
     branches: [],
     positions: [],
     sources: [],
+    gender: "",
+    ageMin: "",
+    ageMax: "",
     onlyDuplicates: false,
     onlySlaBreach: false,
   });
@@ -248,6 +252,23 @@ export default function AtsDashboard({
     return Array.from(set);
   }, [db.vacancies, activeTrack]);
 
+  const parseCandidateAge = (birthDate?: string): number | null => {
+    if (!birthDate) return null;
+    const s = birthDate.trim();
+    let year: number | null = null;
+    const mIso = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+    const mDmy = s.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})/);
+    if (mIso) year = Number(mIso[1]);
+    else if (mDmy) year = Number(mDmy[3]);
+    else {
+      const y4 = s.match(/(19\d{2}|20\d{2})/);
+      if (y4) year = Number(y4[1]);
+    }
+    if (!year || year < 1945 || year > 2015) return null;
+    const age = new Date().getFullYear() - year;
+    return age >= 14 && age <= 75 ? age : null;
+  };
+
   const trackApps = useMemo(() => {
     return db.applications.filter((app) => {
       if (app.track !== activeTrack) return false;
@@ -256,18 +277,59 @@ export default function AtsDashboard({
       if (!cand || !vac) return false;
 
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        if (
-          !cand.fullName.toLowerCase().includes(q) &&
-          !cand.phone.toLowerCase().includes(q) &&
-          !vac.position.toLowerCase().includes(q)
-        ) {
-          return false;
-        }
+        const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const qdValues = cand.questionnaireData
+          ? Object.values(cand.questionnaireData).filter(Boolean).join(" ")
+          : "";
+        const haystack = [
+          cand.fullName,
+          cand.phone,
+          cand.phone.replace(/\D/g, ""),
+          cand.city,
+          cand.address,
+          cand.gender,
+          cand.birthDate,
+          cand.education,
+          cand.experienceYears,
+          cand.lastWorkplace,
+          cand.source,
+          (cand.tags || []).join(" "),
+          vac.position,
+          vac.branch,
+          vac.region,
+          vac.shift,
+          qdValues,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+
+        const matchesAll = tokens.every((tok) => {
+          const digits = tok.replace(/\D/g, "");
+          return haystack.includes(tok) || (digits.length >= 4 && haystack.includes(digits));
+        });
+        if (!matchesAll) return false;
       }
+
       if (filters.branches.length > 0 && !filters.branches.includes(vac.branch)) return false;
       if (filters.positions.length > 0 && !filters.positions.includes(vac.position)) return false;
       if (filters.sources.length > 0 && !filters.sources.includes(cand.source)) return false;
+
+      if (filters.gender) {
+        const gRaw = (cand.gender || cand.questionnaireData?.gender || "").toLowerCase();
+        const isMale = gRaw.includes("erkak") || gRaw.includes("муж");
+        const isFemale = gRaw.includes("ayol") || gRaw.includes("жен");
+        if (filters.gender === "erkak" && !isMale) return false;
+        if (filters.gender === "ayol" && !isFemale) return false;
+      }
+
+      if (filters.ageMin || filters.ageMax) {
+        const age = parseCandidateAge(cand.birthDate || cand.questionnaireData?.birthDate);
+        if (age === null) return false;
+        if (filters.ageMin && age < Number(filters.ageMin)) return false;
+        if (filters.ageMax && age > Number(filters.ageMax)) return false;
+      }
+
       if (filters.onlyDuplicates && !app.isDuplicateWarning) return false;
       if (filters.onlySlaBreach) {
         const openDays = Math.floor(
@@ -392,6 +454,9 @@ export default function AtsDashboard({
                         branches: [],
                         positions: [],
                         sources: [],
+                        gender: "",
+                        ageMin: "",
+                        ageMax: "",
                         onlyDuplicates: false,
                         onlySlaBreach: false,
                       });
@@ -920,8 +985,8 @@ export default function AtsDashboard({
                 </div>
               )}
 
-              {/* Professional Filter Popover (Rasmdagidek) */}
-              <div className="shrink-0 py-1">
+              {/* Professional Filter Popover + Full-Text Kanban Search */}
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 py-1">
                 <FilterPopover
                   lang={lang}
                   availableBranches={branchesForTrack}
@@ -929,6 +994,30 @@ export default function AtsDashboard({
                   value={filters}
                   onChange={setFilters}
                 />
+
+                <div className="relative min-w-[260px] flex-1 sm:max-w-md">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder={
+                      lang === "ru"
+                        ? "Поиск по ФИО, телефону, адресу, опыту, навыкам..."
+                        : "Ism, telefon, manzil, tajriba, kalit so'z bo'yicha qidirish..."
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs font-medium text-slate-800 shadow-2xs transition focus:border-[#5865f2] focus:outline-none"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Clean Professional Kanban Cards */}

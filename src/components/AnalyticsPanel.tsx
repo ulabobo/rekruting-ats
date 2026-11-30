@@ -11,6 +11,7 @@ import {
   FileSpreadsheet,
   FileText,
   Filter,
+  Presentation,
   Target,
   TrendingUp,
   Users,
@@ -89,6 +90,39 @@ export default function AnalyticsPanel({ db }: AnalyticsPanelProps) {
   const [customTo, setCustomTo] = useState("");
   const [selectedRecruiterId, setSelectedRecruiterId] = useState<string>("all");
   const [selectedBranch, setSelectedBranch] = useState<string>("all");
+  const [exportingPptx, setExportingPptx] = useState(false);
+
+  const handleExportPptx = async () => {
+    if (exportingPptx) return;
+    setExportingPptx(true);
+    try {
+      const res = await fetch("/api/reports/pptx", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          period,
+          customFrom,
+          customTo,
+          branch: selectedBranch,
+          recruiterId: selectedRecruiterId,
+        }),
+      });
+      if (!res.ok) throw new Error("PPTX yaratishda xatolik");
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `AURA_Rekruting_Hisobot_${period}_${new Date().toISOString().slice(0, 10)}.pptx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "PPTX yuklab olishda xatolik yuz berdi");
+    } finally {
+      setExportingPptx(false);
+    }
+  };
 
   const branchesList = useMemo(
     () => Array.from(new Set(db.vacancies.map((v) => v.branch).filter(Boolean))),
@@ -515,6 +549,15 @@ export default function AnalyticsPanel({ db }: AnalyticsPanelProps) {
           >
             <FileText className="h-4 w-4" />
             PDF hisobot
+          </button>
+          <button
+            type="button"
+            disabled={exportingPptx}
+            onClick={handleExportPptx}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-r from-[#b91c1c] to-[#e11d48] px-3.5 py-2 text-xs font-bold text-white shadow-xs transition hover:opacity-95 disabled:opacity-60"
+          >
+            <Presentation className="h-4 w-4" />
+            {exportingPptx ? "Tayyorlanmoqda..." : "PPTX hisobot"}
           </button>
         </div>
       </div>

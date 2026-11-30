@@ -7,6 +7,8 @@ export const DEFAULT_MANAGER_CODES: Record<string, string> = {
   mgr_aura3: "Aura-3",
   mgr_aura4: "Aura-4",
   mgr_ofis: "Bosh ofis",
+  mgr_rs: "Toshkent ombor",
+  mgr_ombor: "Toshkent ombor",
 };
 
 interface ManagerBinding {

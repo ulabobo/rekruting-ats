@@ -62,9 +62,70 @@ export default function AtsDashboard({
   initialDb: AtsDatabase;
   initialUser: User | null;
 }) {
-  const [db, setDb] = useState<AtsDatabase>(initialDb);
+  const [rawDb, setDb] = useState<AtsDatabase>(initialDb);
   const [currentUser, setCurrentUser] = useState<User | null>(initialUser);
   const [lang, setLang] = useState<Language>("uz");
+
+  // Har doim eng so'nggi user huquqlarini (assignedBranches / allowedTracks) bazadan olamiz
+  const effectiveUser = useMemo(() => {
+    if (!currentUser) return null;
+    const fresh = rawDb.users.find((u) => u.id === currentUser.id);
+    return fresh || currentUser;
+  }, [rawDb.users, currentUser]);
+
+  // Rekruter faqat o'ziga biriktirilgan filiallar (assignedBranches) bo'yicha ma'lumotlarni ko'radi
+  const db: AtsDatabase = useMemo(() => {
+    if (
+      !effectiveUser ||
+      effectiveUser.role === "admin" ||
+      !effectiveUser.assignedBranches ||
+      effectiveUser.assignedBranches.length === 0
+    ) {
+      return rawDb;
+    }
+
+    const allowedBranchSet = new Set(
+      effectiveUser.assignedBranches.map((b) => b.trim().toLowerCase())
+    );
+    const isBranchAllowed = (branch?: string | null) =>
+      Boolean(branch && allowedBranchSet.has(branch.trim().toLowerCase()));
+
+    const vacancies = rawDb.vacancies.filter((v) => isBranchAllowed(v.branch));
+    const allowedVacIds = new Set(vacancies.map((v) => v.id));
+
+    const applications = rawDb.applications.filter((a) => allowedVacIds.has(a.vacancyId));
+    const allowedAppIds = new Set(applications.map((a) => a.id));
+    const allowedCandIds = new Set(applications.map((a) => a.candidateId));
+
+    const candidates = rawDb.candidates.filter(
+      (c) =>
+        allowedCandIds.has(c.id) ||
+        isBranchAllowed(c.questionnaireData?.branch)
+    );
+    const evaluations = rawDb.evaluations.filter((e) => allowedAppIds.has(e.applicationId));
+    const documents = rawDb.documents.filter((d) => allowedAppIds.has(d.applicationId));
+    const erpStaffing = rawDb.erpStaffing.filter((r) => isBranchAllowed(r.branch));
+    const onboardingFlows = (rawDb.onboardingFlows || []).filter((f) =>
+      allowedAppIds.has(f.applicationId)
+    );
+    const notifications = rawDb.notifications.filter((n) => {
+      if (n.relatedApplicationId) return allowedAppIds.has(n.relatedApplicationId);
+      const msgLower = `${n.title} ${n.message}`.toLowerCase();
+      return Array.from(allowedBranchSet).some((b) => msgLower.includes(b));
+    });
+
+    return {
+      ...rawDb,
+      vacancies,
+      applications,
+      candidates,
+      evaluations,
+      documents,
+      erpStaffing,
+      onboardingFlows,
+      notifications,
+    };
+  }, [rawDb, effectiveUser]);
 
   const t = UI_TEXT[lang];
 
@@ -131,14 +192,37 @@ export default function AtsDashboard({
         if (res.ok) {
           const data = await res.json();
           if (data.db) {
-            const incomingNotifs = (data.db as AtsDatabase).notifications || [];
+            const nextDb = data.db as AtsDatabase;
+            const freshUser = nextDb.users.find((u) => u.id === currentUser.id) || currentUser;
+            const restrictedBranches =
+              freshUser.role !== "admin" && freshUser.assignedBranches && freshUser.assignedBranches.length > 0
+                ? new Set(freshUser.assignedBranches.map((b) => b.trim().toLowerCase()))
+                : null;
+            const allowedAppIds = restrictedBranches
+              ? new Set(
+                  nextDb.applications
+                    .filter((a) => {
+                      const v = nextDb.vacancies.find((x) => x.id === a.vacancyId);
+                      return Boolean(v && restrictedBranches.has(v.branch.trim().toLowerCase()));
+                    })
+                    .map((a) => a.id)
+                )
+              : null;
+
+            const incomingNotifs = nextDb.notifications || [];
             for (const n of incomingNotifs) {
               if (!n.read && !seenNotifIds.current.has(n.id)) {
                 seenNotifIds.current.add(n.id);
+                if (restrictedBranches && allowedAppIds) {
+                  const okByApp = n.relatedApplicationId && allowedAppIds.has(n.relatedApplicationId);
+                  const textLower = `${n.title} ${n.message}`.toLowerCase();
+                  const okByBranch = Array.from(restrictedBranches).some((b) => textLower.includes(b));
+                  if (!okByApp && !okByBranch) continue;
+                }
                 pushMobileToast(n.type, n.title, n.message);
               }
             }
-            setDb(data.db);
+            setDb(nextDb);
           }
         }
       } catch {

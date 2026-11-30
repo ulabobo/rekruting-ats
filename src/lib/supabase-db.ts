@@ -57,6 +57,7 @@ export async function authenticateUser(
     fullName: data.full_name,
     role: data.role,
     allowedTracks: data.allowed_tracks || [],
+    assignedBranches: data.assigned_branches || [],
     position: data.position,
     createdAt: data.created_at,
   };
@@ -79,6 +80,7 @@ export async function authenticateByEmail(email: string): Promise<User | null> {
     fullName: data.full_name,
     role: data.role,
     allowedTracks: data.allowed_tracks || [],
+    assignedBranches: data.assigned_branches || [],
     position: data.position,
     createdAt: data.created_at,
   };
@@ -98,6 +100,7 @@ export async function getUserById(userId: string): Promise<User | null> {
     fullName: data.full_name,
     role: data.role,
     allowedTracks: data.allowed_tracks || [],
+    assignedBranches: data.assigned_branches || [],
     position: data.position,
     createdAt: data.created_at,
   };

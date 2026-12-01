@@ -83,6 +83,30 @@ function calcAvgDays(pairs: { start?: string; end?: string }[]): { label: string
   return { label: `${avg.toFixed(1)} kun`, value: Number(avg.toFixed(1)) };
 }
 
+function countWorkingDaysSince(isoDate?: string): number {
+  if (!isoDate) return 0;
+  const start = new Date(isoDate);
+  if (Number.isNaN(start.getTime())) return 0;
+  const now = new Date();
+  const cur = new Date(start.getFullYear(), start.getMonth(), start.getDate());
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (cur >= end) return 0;
+  let workDays = 0;
+  while (cur < end) {
+    cur.setDate(cur.getDate() + 1);
+    const dow = cur.getDay();
+    if (dow !== 0 && dow !== 6) workDays++;
+  }
+  return workDays;
+}
+
+function countCalendarDaysSince(isoDate?: string): number {
+  if (!isoDate) return 0;
+  const ts = new Date(isoDate).getTime();
+  if (Number.isNaN(ts)) return 0;
+  return Math.max(0, Math.floor((Date.now() - ts) / 86400000));
+}
+
 export default function AnalyticsPanel({ db }: AnalyticsPanelProps) {
   const [analyticsTab, setAnalyticsTab] = useState<"recruiting" | "candidates" | "survey">("recruiting");
   const [period, setPeriod] = useState<PeriodKey>("all");
@@ -159,6 +183,65 @@ export default function AnalyticsPanel({ db }: AnalyticsPanelProps) {
       return true;
     });
   }, [db.vacancies, bounds, period, selectedRecruiterId, selectedBranch]);
+
+  const openVacancyAgingRows = useMemo(() => {
+    return db.vacancies
+      .filter((v) => {
+        if (v.id.startsWith("vac-res-") || v.id.startsWith("vac-city-")) return false;
+        if (v.status !== "open" && v.status !== "accepted") return false;
+        if (selectedRecruiterId !== "all" && v.responsibleRecruiterId !== selectedRecruiterId)
+          return false;
+        if (selectedBranch !== "all" && v.branch !== selectedBranch) return false;
+        return true;
+      })
+      .map((v) => {
+        const isStoreStaff = v.track === "dokon_xodimi";
+        const slaLimit = isStoreStaff ? 5 : v.slaDays || TRACK_CONFIGS[v.track]?.slaDays || 14;
+        const workingDays = countWorkingDaysSince(v.approvedAt);
+        const calendarDays = countCalendarDaysSince(v.approvedAt);
+        const metricDays = isStoreStaff ? workingDays : calendarDays;
+        const overdueBy = Math.max(0, metricDays - slaLimit);
+        const remainingSla = Math.max(0, slaLimit - metricDays);
+        const status: "overdue" | "warning" | "ok" =
+          overdueBy > 0 ? "overdue" : remainingSla <= 1 ? "warning" : "ok";
+        const activeCandidates = db.applications.filter(
+          (a) => a.vacancyId === v.id && (a.status === "active" || a.status === "offered")
+        ).length;
+        const d = new Date(v.approvedAt);
+        const openedLabel = Number.isNaN(d.getTime())
+          ? "—"
+          : `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
+        return {
+          id: v.id,
+          branch: v.branch,
+          position: v.position,
+          trackTitle: TRACK_CONFIGS[v.track]?.titleUz || v.track,
+          isStoreStaff,
+          openedLabel,
+          workingDays,
+          calendarDays,
+          metricDays,
+          slaLimit,
+          overdueBy,
+          remainingSla,
+          status,
+          headcount: v.headcount,
+          filledCount: v.filledCount,
+          remainingSlots: Math.max(0, v.headcount - v.filledCount),
+          activeCandidates,
+        };
+      })
+      .sort((a, b) => b.overdueBy - a.overdueBy || b.metricDays - a.metricDays);
+  }, [db.vacancies, db.applications, selectedBranch, selectedRecruiterId]);
+
+  const overdueVacanciesCount = openVacancyAgingRows.filter((r) => r.status === "overdue").length;
+  const avgOpenWorkDays =
+    openVacancyAgingRows.length > 0
+      ? (
+          openVacancyAgingRows.reduce((s, r) => s + r.workingDays, 0) /
+          openVacancyAgingRows.length
+        ).toFixed(1)
+      : "0";
 
   const hasReachedStage = (a: Application, minRank: number) => {
     if (a.status === "hired") return true;
@@ -1256,6 +1339,120 @@ export default function AnalyticsPanel({ db }: AnalyticsPanelProps) {
             </div>
           ))}
         </div>
+      </div>
+
+      {/* Ochiq vakansiyalar yoshi va SLA nazorati */}
+      <div className="rounded-3xl border border-slate-100 bg-white p-6 shadow-xs">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Clock className="h-4 w-4 text-rose-600" />
+              Ochiq vakansiyalar yoshi va SLA nazorati (Necha kundan beri yopilmayapti?)
+            </h3>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              Do&apos;kon xodimlari me&apos;yori: <b>≤ 5 ish kuni</b> • Eng uzoq ochiq turgan vakansiyalar yuqorida ko&apos;rsatiladi
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="rounded-full bg-slate-100 px-3 py-1 font-bold text-slate-700">
+              Ochiq: {openVacancyAgingRows.length} ta
+            </span>
+            <span
+              className={`rounded-full px-3 py-1 font-bold ${
+                overdueVacanciesCount > 0
+                  ? "bg-rose-100 text-rose-700"
+                  : "bg-emerald-100 text-emerald-700"
+              }`}
+            >
+              SLA buzilgan: {overdueVacanciesCount} ta
+            </span>
+            <span className="rounded-full bg-indigo-50 px-3 py-1 font-bold text-indigo-700">
+              O&apos;rtacha: {avgOpenWorkDays} ish kuni
+            </span>
+          </div>
+        </div>
+
+        {openVacancyAgingRows.length === 0 ? (
+          <p className="py-6 text-center text-xs text-slate-400">
+            Tanlangan filtr bo&apos;yicha hozircha ochiq vakansiyalar yo&apos;q.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="pb-2.5 font-semibold">Filial / Lavozim</th>
+                  <th className="pb-2.5 font-semibold">Ochilgan sana</th>
+                  <th className="pb-2.5 font-semibold">Ochiq turgan vaqti</th>
+                  <th className="pb-2.5 font-semibold">SLA me&apos;yori</th>
+                  <th className="pb-2.5 font-semibold">Bo&apos;sh o&apos;rin</th>
+                  <th className="pb-2.5 font-semibold">Faol nomzod</th>
+                  <th className="pb-2.5 font-semibold">Holat</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {openVacancyAgingRows.map((row) => (
+                  <tr
+                    key={row.id}
+                    className={
+                      row.status === "overdue"
+                        ? "bg-rose-50/40 hover:bg-rose-50/70"
+                        : "hover:bg-slate-50"
+                    }
+                  >
+                    <td className="py-3">
+                      <p className="font-bold text-slate-900">{row.position}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {row.branch} • {row.trackTitle}
+                      </p>
+                    </td>
+                    <td className="py-3 font-medium text-slate-600">{row.openedLabel}</td>
+                    <td className="py-3">
+                      <p
+                        className={`font-extrabold ${
+                          row.status === "overdue"
+                            ? "text-rose-700"
+                            : row.status === "warning"
+                            ? "text-amber-700"
+                            : "text-slate-900"
+                        }`}
+                      >
+                        {row.workingDays} ish kuni
+                      </p>
+                      <p className="text-[10px] text-slate-400">
+                        ({row.calendarDays} kalendar kun)
+                      </p>
+                    </td>
+                    <td className="py-3 font-semibold text-slate-700">
+                      ≤ {row.slaLimit} {row.isStoreStaff ? "ish kuni" : "kun"}
+                    </td>
+                    <td className="py-3 font-bold text-slate-800">
+                      {row.remainingSlots} / {row.headcount}
+                    </td>
+                    <td className="py-3 font-semibold text-indigo-700">
+                      {row.activeCandidates} nafar
+                    </td>
+                    <td className="py-3">
+                      {row.status === "overdue" ? (
+                        <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold text-rose-700">
+                          🔴 +{row.overdueBy} {row.isStoreStaff ? "ish kuni" : "kun"} kechikdi
+                        </span>
+                      ) : row.status === "warning" ? (
+                        <span className="inline-flex items-center rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                          🟡 {row.remainingSla === 0 ? "Oxirgi kun" : "1 kun qoldi"}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                          🟢 Me&apos;yorda ({row.remainingSla} kun bor)
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* Filiallar kesimidagi talab va Shtat */}

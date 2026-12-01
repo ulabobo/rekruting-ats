@@ -30,9 +30,9 @@ export const TRACK_CONFIGS: Record<TrackType, TrackConfig> = {
     titleRu: "Сотрудники магазина",
     subtitleUz: "Sotuvchi, kassir, omborchi",
     subtitleRu: "Продавец, кассир, кладовщик",
-    slaLabelUz: "Muddat: ≤ 10 kun",
-    slaLabelRu: "Срок: ≤ 10 дней",
-    slaDays: 10,
+    slaLabelUz: "Muddat: ≤ 5 ish kuni",
+    slaLabelRu: "Срок: ≤ 5 раб. дней",
+    slaDays: 5,
     stages: [
       {
         id: "otklik",

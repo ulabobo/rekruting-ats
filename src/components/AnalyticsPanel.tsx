@@ -95,7 +95,7 @@ function countWorkingDaysSince(isoDate?: string): number {
   while (cur < end) {
     cur.setDate(cur.getDate() + 1);
     const dow = cur.getDay();
-    if (dow !== 0 && dow !== 6) workDays++;
+    if (dow !== 0) workDays++; // Du–Sha ish kuni (faqat Yakshanba dam olish)
   }
   return workDays;
 }

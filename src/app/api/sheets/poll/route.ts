@@ -87,10 +87,10 @@ export async function POST() {
       for (let r = 0; r < Math.min(5, lines.length); r++) {
         const cols = parseCsvLine(lines[r]).map((c) => c.toLowerCase().trim());
         const foundPos = cols.findIndex((c) => c.includes("lavozim"));
-        if (foundPos !== -1) {
-          idxPos = foundPos;
-          const fPlan = cols.findIndex((c) => c.includes("shtat") || c.includes("plan"));
-          const fFact = cols.findIndex((c) => c.includes("band") || c.includes("fakt"));
+        const fPlan = cols.findIndex((c) => c.includes("shtat") || c.includes("plan"));
+        const fFact = cols.findIndex((c) => c.includes("band") || c.includes("fakt"));
+        if (foundPos !== -1 || (fPlan !== -1 && fFact !== -1)) {
+          idxPos = foundPos !== -1 ? foundPos : Math.max(0, fPlan - 1);
           const fReg = cols.findIndex((c) => c.includes("viloyat"));
           const fCity = cols.findIndex((c) => c.includes("shahar"));
           const fTrack = cols.findIndex((c) => c.includes("yonalish") || c.includes("yo'nalish"));

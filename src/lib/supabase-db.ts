@@ -1104,17 +1104,18 @@ export async function notifyReservedCandidatesGrouped(
   if (openedList.length === 0) return;
   const sb = getSupabase();
 
-  // 1. Faqat haqiqiy ZAXIRA (status='reserve') nomzodlarini olamiz (ishga kirgan, rad etilgan yoki faol nomzodlarga spam bormaydi)
-  const { data: reserveApps } = await sb
+  // 1. Ishga qabul qilingan (hired), qora ro'yxat (blacklist) yoki hozir suhbat/sinov/hujjat bosqichida turganlarni chiqarib tashlaymiz
+  const { data: excludedApps } = await sb
     .from("ats_applications")
-    .select("candidate_id")
-    .eq("status", "reserve");
-  const reserveCandIds = Array.from(
-    new Set((reserveApps || []).map((a) => String(a.candidate_id)))
+    .select("candidate_id, status, current_stage")
+    .or(
+      "status.in.(hired,blacklist,offered),and(status.eq.active,current_stage.in.(call_screen,rahbar_suhbati,test_kuni,offer,hujjat_lms))"
+    );
+  const excludedCandIds = new Set(
+    (excludedApps || []).map((a) => String(a.candidate_id))
   );
-  if (reserveCandIds.length === 0) return;
 
-  // 2. 7 kunlik anti-spam cooldown (bir nomzodga 7 kunda ko'pi bilan 1 marta xabar boradi)
+  // 2. 24 soatlik anti-spam cooldown (bir foydalanuvchiga kuniga ko'pi bilan 1 marta e'lon boradi)
   const { data: setRow } = await sb
     .from("ats_settings")
     .select("data")
@@ -1125,7 +1126,7 @@ export async function notifyReservedCandidatesGrouped(
     ...((settingsData.reserveNotifiedAt || {}) as Record<string, number>),
   };
   const nowMs = Date.now();
-  const SEVEN_DAYS_MS = 7 * 24 * 3600 * 1000;
+  const ONE_DAY_MS = 24 * 3600 * 1000;
 
   const byCity = new Map<string, { position: string; branch: string }[]>();
   for (const item of openedList) {
@@ -1142,7 +1143,6 @@ export async function notifyReservedCandidatesGrouped(
     const { data: cands } = await sb
       .from("ats_candidates")
       .select("id, full_name, telegram_chat_id")
-      .in("id", reserveCandIds)
       .ilike("city", cityKey)
       .not("telegram_chat_id", "is", null);
 
@@ -1153,10 +1153,11 @@ export async function notifyReservedCandidatesGrouped(
       .join("\n");
 
     for (const cand of cands) {
+      if (excludedCandIds.has(String(cand.id))) continue;
       const chatId = String(cand.telegram_chat_id || "").trim();
       if (!chatId || sentChatIds.has(chatId)) continue;
       const lastSent = Number(notifiedMap[chatId] || 0);
-      if (lastSent > 0 && nowMs - lastSent < SEVEN_DAYS_MS) continue;
+      if (lastSent > 0 && nowMs - lastSent < ONE_DAY_MS) continue;
 
       sentChatIds.add(chatId);
       const res = await sendTelegramMessage(

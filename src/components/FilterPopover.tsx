@@ -9,6 +9,7 @@ export interface FilterState {
   positions: string[];
   sources: string[];
   gender: "" | "erkak" | "ayol";
+  experience: "" | "experienced" | "no_experience";
   ageMin: string;
   ageMax: string;
   onlyDuplicates: boolean;
@@ -36,6 +37,7 @@ export default function FilterPopover({
     value.positions.length +
     value.sources.length +
     (value.gender ? 1 : 0) +
+    (value.experience ? 1 : 0) +
     (value.ageMin || value.ageMax ? 1 : 0) +
     (value.onlyDuplicates ? 1 : 0) +
     (value.onlySlaBreach ? 1 : 0);
@@ -56,6 +58,7 @@ export default function FilterPopover({
       positions: [],
       sources: [],
       gender: "",
+      experience: "",
       ageMin: "",
       ageMax: "",
       onlyDuplicates: false,
@@ -134,6 +137,20 @@ export default function FilterPopover({
             </button>
           </span>
         )}
+        {value.experience && (
+          <span className="inline-flex items-center gap-1 rounded-full bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white">
+            {value.experience === "experienced"
+              ? lang === "ru"
+                ? "С опытом"
+                : "Tajribali"
+              : lang === "ru"
+              ? "Без опыта"
+              : "Tajribasiz"}
+            <button onClick={() => onChange({ ...value, experience: "" })}>
+              <X className="h-3 w-3" />
+            </button>
+          </span>
+        )}
         {(value.ageMin || value.ageMax) && (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-2.5 py-1 text-[11px] font-semibold text-white">
             {lang === "ru" ? "Возраст" : "Yosh"}: {value.ageMin || "16"}–{value.ageMax || "65"}
@@ -171,6 +188,34 @@ export default function FilterPopover({
                       className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
                         draft.gender === code
                           ? "bg-[#4f7df3] text-white shadow-2xs"
+                          : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      {lbl}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <p className="mb-1.5 font-bold text-slate-800">
+                  {lang === "ru" ? "Опыт работы" : "Ish tajribasi"}
+                </p>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(
+                    [
+                      ["", lang === "ru" ? "Все" : "Barchasi"],
+                      ["experienced", lang === "ru" ? "С опытом" : "Tajribali"],
+                      ["no_experience", lang === "ru" ? "Без опыта" : "Tajribasiz"],
+                    ] as const
+                  ).map(([code, lbl]) => (
+                    <button
+                      key={code || "all_exp"}
+                      type="button"
+                      onClick={() => setDraft({ ...draft, experience: code })}
+                      className={`rounded-lg py-1.5 text-[11px] font-bold transition ${
+                        draft.experience === code
+                          ? "bg-amber-600 text-white shadow-2xs"
                           : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-100"
                       }`}
                     >

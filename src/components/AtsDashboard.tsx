@@ -146,6 +146,7 @@ export default function AtsDashboard({
     positions: [],
     sources: [],
     gender: "",
+    experience: "",
     ageMin: "",
     ageMax: "",
     onlyDuplicates: false,
@@ -323,6 +324,34 @@ export default function AtsDashboard({
         if (filters.gender === "ayol" && !isFemale) return false;
       }
 
+      if (filters.experience) {
+        const expStr = (
+          cand.experienceYears ||
+          cand.questionnaireData?.totalExp ||
+          ""
+        )
+          .trim()
+          .toLowerCase();
+        const hasExpStr = (cand.questionnaireData?.hasExp || "").trim().toLowerCase();
+        const isNoExp =
+          expStr.includes("tajribasiz") ||
+          expStr.includes("без опыта") ||
+          expStr === "yo'q" ||
+          expStr === "yoq" ||
+          expStr === "нет" ||
+          expStr === "0" ||
+          expStr === "0 yil" ||
+          (!expStr && (hasExpStr.includes("yo'q") || hasExpStr.includes("yoq") || hasExpStr.includes("нет")));
+        const isExperienced =
+          !isNoExp &&
+          (Boolean(expStr) ||
+            hasExpStr.includes("ha") ||
+            hasExpStr.includes("bor") ||
+            hasExpStr.includes("да"));
+        if (filters.experience === "experienced" && !isExperienced) return false;
+        if (filters.experience === "no_experience" && !isNoExp) return false;
+      }
+
       if (filters.ageMin || filters.ageMax) {
         const age = parseCandidateAge(cand.birthDate || cand.questionnaireData?.birthDate);
         if (age === null) return false;
@@ -455,6 +484,7 @@ export default function AtsDashboard({
                         positions: [],
                         sources: [],
                         gender: "",
+                        experience: "",
                         ageMin: "",
                         ageMax: "",
                         onlyDuplicates: false,

@@ -280,6 +280,7 @@ async function askNextQuestion(token: string, chatId: number, st: SessionState) 
           inline_keyboard: [
             [{ text: "O'rta", callback_data: "ans:education:O'rta" }],
             [{ text: "O'rta maxsus", callback_data: "ans:education:O'rta maxsus" }],
+            [{ text: "Tugallanmagan oliy", callback_data: "ans:education:Tugallanmagan oliy" }],
             [{ text: "Oliy ma'lumot", callback_data: "ans:education:Oliy ma'lumot" }],
             [{ text: "⬅️ Orqaga", callback_data: "back_step" }],
           ],

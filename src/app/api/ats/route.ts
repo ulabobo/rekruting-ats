@@ -212,8 +212,12 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "update_user") {
+      const targetUserId = body.id || body.userId;
+      if (!targetUserId) {
+        return NextResponse.json({ error: "Foydalanuvchi ID topilmadi" }, { status: 400 });
+      }
       await updateRecruiterUser({
-        id: body.id,
+        id: targetUserId,
         login: body.login,
         password: body.password,
         email: body.email,

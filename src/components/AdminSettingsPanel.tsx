@@ -161,6 +161,7 @@ export default function AdminSettingsPanel({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         action: "update_user",
+        id: editingUser.id,
         userId: editingUser.id,
         fullName: editingUser.fullName,
         login: editingUser.login,

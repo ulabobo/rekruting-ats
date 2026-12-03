@@ -247,6 +247,8 @@ export async function POST(req: NextRequest) {
       await changeApplicationVacancy({
         applicationId: body.applicationId,
         newVacancyId: body.newVacancyId,
+        newBranch: body.newBranch,
+        newPosition: body.newPosition,
         newShift: body.newShift,
         actorId: body.actorId || "u-admin",
         actorName: body.actorName || "Rekruter",

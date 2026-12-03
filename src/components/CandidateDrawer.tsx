@@ -17,7 +17,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { Application, AtsDatabase, Language, User } from "@/types/ats";
+import { Application, AtsDatabase, ErpStaffingRow, Language, User, Vacancy } from "@/types/ats";
 import {
   EVALUATION_CRITERIA_BY_TRACK,
   TRACK_CONFIGS,
@@ -29,6 +29,8 @@ import { UI_TEXT } from "@/lib/i18n";
 interface CandidateDrawerProps {
   application: Application;
   db: AtsDatabase;
+  allVacancies?: Vacancy[];
+  allStaffing?: ErpStaffingRow[];
   currentUser: User;
   lang: Language;
   onClose: () => void;
@@ -38,6 +40,8 @@ interface CandidateDrawerProps {
 export default function CandidateDrawer({
   application,
   db,
+  allVacancies,
+  allStaffing,
   currentUser,
   lang,
   onClose,
@@ -83,12 +87,59 @@ export default function CandidateDrawer({
   );
   const [toast, setToast] = useState<{ type: "ok" | "err"; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [selectedVacancyId, setSelectedVacancyId] = useState(application.vacancyId);
+  const fullVacancies = allVacancies && allVacancies.length > 0 ? allVacancies : db.vacancies;
+  const fullStaffing = allStaffing && allStaffing.length > 0 ? allStaffing : db.erpStaffing;
+
+  const [selectedBranch, setSelectedBranch] = useState(vacancy.branch);
+  const [selectedPosition, setSelectedPosition] = useState(vacancy.position);
   const initialShift =
     candidate.questionnaireData?.shift ||
     vacancy.shift ||
     "To'liq kun (5/2)";
   const [selectedShift, setSelectedShift] = useState(initialShift);
+
+  const allBranchOptions = Array.from(
+    new Set([
+      vacancy.branch,
+      ...fullVacancies
+        .filter((v) => !v.id.startsWith("vac-res-") && !v.id.startsWith("vac-city-"))
+        .map((v) => v.branch),
+      ...fullStaffing.map((r) => r.branch),
+      "Aura-1",
+      "Aura-2",
+      "Aura-3",
+      "Aura-4",
+      "Bosh ofis",
+      "Toshkent ombor",
+    ].filter(Boolean))
+  );
+
+  const positionsInSelectedBranch = Array.from(
+    new Set([
+      ...fullVacancies
+        .filter(
+          (v) =>
+            v.branch === selectedBranch &&
+            !v.id.startsWith("vac-res-") &&
+            !v.id.startsWith("vac-city-")
+        )
+        .map((v) => v.position),
+      ...fullStaffing
+        .filter((r) => r.branch === selectedBranch)
+        .map((r) => r.position),
+    ].filter(Boolean))
+  );
+
+  const allPositionOptions = Array.from(
+    new Set([
+      selectedPosition,
+      ...positionsInSelectedBranch,
+      ...fullVacancies
+        .filter((v) => !v.id.startsWith("vac-res-") && !v.id.startsWith("vac-city-"))
+        .map((v) => v.position),
+      ...fullStaffing.map((r) => r.position),
+    ].filter(Boolean))
+  );
   const [stageConfirm, setStageConfirm] = useState<{
     targetStage: string;
     message: string;
@@ -380,7 +431,18 @@ export default function CandidateDrawer({
 
   const handleChangeVacancy = async () => {
     if (isAutopilot) return;
-    if (selectedVacancyId === application.vacancyId && selectedShift === initialShift) return;
+    const branchChanged = selectedBranch !== vacancy.branch;
+    const posChanged = selectedPosition !== vacancy.position;
+    const shiftChanged = selectedShift !== initialShift;
+    if (!branchChanged && !posChanged && !shiftChanged) return;
+
+    const matchedVac = fullVacancies.find(
+      (v) =>
+        v.branch.trim().toLowerCase() === selectedBranch.trim().toLowerCase() &&
+        v.position.trim().toLowerCase() === selectedPosition.trim().toLowerCase() &&
+        (v.status === "open" || v.status === "accepted")
+    );
+
     setBusy(true);
     try {
       const res = await fetch("/api/ats", {
@@ -389,7 +451,9 @@ export default function CandidateDrawer({
         body: JSON.stringify({
           action: "change_vacancy",
           applicationId: application.id,
-          newVacancyId: selectedVacancyId,
+          newVacancyId: matchedVac?.id,
+          newBranch: selectedBranch,
+          newPosition: selectedPosition,
           newShift: selectedShift,
           actorId: currentUser.id,
           actorName: currentUser.fullName,
@@ -400,7 +464,9 @@ export default function CandidateDrawer({
         onUpdateDb(data.db);
         showToast(
           "ok",
-          lang === "ru" ? "Вакансия изменена" : "Vakansiya muvaffaqiyatli o'zgartirildi"
+          lang === "ru"
+            ? "Филиал и должность обновлены"
+            : "Filial, lavozim va smena muvaffaqiyatli o'zgartirildi"
         );
       } else {
         showToast("err", data.error || "Xatolik");
@@ -622,49 +688,76 @@ export default function CandidateDrawer({
                   </div>
                 </div>
                 <div className="col-span-2 rounded-xl border border-slate-100 bg-slate-50/70 p-2.5">
-                  <p className="mb-1.5 text-[10px] font-semibold text-slate-500">
+                  <p className="mb-2 text-[10px] font-semibold text-slate-500">
                     {lang === "ru"
-                      ? "Вакансия / Филиал / Смена (до автопилота)"
-                      : "Vakansiya / Filial / Smena (avtopilotgacha o'zgartirish mumkin)"}
+                      ? "Филиал / Должность / Смена (можно перевести в любой филиал)"
+                      : "Filial / Lavozim / Smena (istalgan filialga yo'llash mumkin)"}
                   </p>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <select
-                      disabled={isAutopilot}
-                      value={selectedVacancyId}
-                      onChange={(e) => setSelectedVacancyId(e.target.value)}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                    >
-                      {db.vacancies
-                        .filter((v) => v.status === "open" || v.status === "accepted" || v.id === application.vacancyId)
-                        .map((v) => (
-                          <option key={v.id} value={v.id}>
-                            {v.position} — {v.branch}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    <div>
+                      <label className="mb-0.5 block text-[10px] font-medium text-slate-400">
+                        {lang === "ru" ? "Филиал" : "Filial"}
+                      </label>
+                      <select
+                        disabled={isAutopilot}
+                        value={selectedBranch}
+                        onChange={(e) => setSelectedBranch(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                      >
+                        {allBranchOptions.map((br) => (
+                          <option key={br} value={br}>
+                            {br}
                           </option>
                         ))}
-                    </select>
-                    <select
-                      disabled={isAutopilot}
-                      value={selectedShift}
-                      onChange={(e) => setSelectedShift(e.target.value)}
-                      className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
-                    >
-                      {!availableShifts.includes(selectedShift) && (
-                        <option value={selectedShift}>{selectedShift}</option>
-                      )}
-                      {availableShifts.map((sh) => (
-                        <option key={sh} value={sh}>
-                          {sh}
-                        </option>
-                      ))}
-                    </select>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-0.5 block text-[10px] font-medium text-slate-400">
+                        {lang === "ru" ? "Должность" : "Lavozim"}
+                      </label>
+                      <select
+                        disabled={isAutopilot}
+                        value={selectedPosition}
+                        onChange={(e) => setSelectedPosition(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                      >
+                        {allPositionOptions.map((pos) => (
+                          <option key={pos} value={pos}>
+                            {pos}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-0.5 block text-[10px] font-medium text-slate-400">
+                        {lang === "ru" ? "Смена" : "Smena"}
+                      </label>
+                      <select
+                        disabled={isAutopilot}
+                        value={selectedShift}
+                        onChange={(e) => setSelectedShift(e.target.value)}
+                        className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900 focus:border-blue-500 focus:outline-none disabled:bg-slate-100 disabled:text-slate-400"
+                      >
+                        {!availableShifts.includes(selectedShift) && (
+                          <option value={selectedShift}>{selectedShift}</option>
+                        )}
+                        {availableShifts.map((sh) => (
+                          <option key={sh} value={sh}>
+                            {sh}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                   {!isAutopilot &&
-                    (selectedVacancyId !== application.vacancyId || selectedShift !== initialShift) && (
+                    (selectedBranch !== vacancy.branch ||
+                      selectedPosition !== vacancy.position ||
+                      selectedShift !== initialShift) && (
                       <button
                         type="button"
                         disabled={busy}
                         onClick={handleChangeVacancy}
-                        className="mt-2 flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
+                        className="mt-2.5 flex items-center gap-1 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
                       >
                         <ArrowRightLeft className="h-3.5 w-3.5" />
                         {lang === "ru" ? "Сохранить изменения" : "O'zgarishlarni saqlash"}

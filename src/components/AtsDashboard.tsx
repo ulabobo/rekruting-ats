@@ -1299,6 +1299,8 @@ export default function AtsDashboard({
         <CandidateDrawer
           application={selectedApp}
           db={db}
+          allVacancies={rawDb.vacancies}
+          allStaffing={rawDb.erpStaffing}
           currentUser={currentUser}
           lang={lang}
           onClose={() => setSelectedAppId(null)}

@@ -1663,7 +1663,9 @@ export async function closeVacancy(params: {
 
 export async function changeApplicationVacancy(params: {
   applicationId: string;
-  newVacancyId: string;
+  newVacancyId?: string;
+  newBranch?: string;
+  newPosition?: string;
   newShift?: string;
   actorId: string;
   actorName: string;
@@ -1671,7 +1673,7 @@ export async function changeApplicationVacancy(params: {
   const sb = getSupabase();
   const { data: app } = await sb
     .from("ats_applications")
-    .select("vacancy_id, candidate_id, current_stage")
+    .select("vacancy_id, candidate_id, current_stage, track")
     .eq("id", params.applicationId)
     .maybeSingle();
 
@@ -1680,11 +1682,76 @@ export async function changeApplicationVacancy(params: {
     throw new Error("Nomzod bot avtopilotiga o'tgan — filial va smenani o'zgartirib bo'lmaydi!");
   }
 
-  const { data: newVac } = await sb
-    .from("ats_vacancies")
-    .select("*")
-    .eq("id", params.newVacancyId)
-    .maybeSingle();
+  let newVac: Record<string, unknown> | null = null;
+
+  if (params.newBranch && params.newPosition) {
+    const targetBranch = params.newBranch.trim();
+    const targetPosition = params.newPosition.trim();
+
+    const { data: branchVacs } = await sb
+      .from("ats_vacancies")
+      .select("*")
+      .ilike("branch", targetBranch);
+
+    const exactOpen = (branchVacs || []).find(
+      (v) =>
+        v.position.trim().toLowerCase() === targetPosition.toLowerCase() &&
+        (v.status === "open" || v.status === "accepted")
+    );
+    const exactAny = (branchVacs || []).find(
+      (v) => v.position.trim().toLowerCase() === targetPosition.toLowerCase()
+    );
+
+    if (exactOpen) {
+      newVac = exactOpen;
+    } else if (exactAny) {
+      newVac = exactAny;
+    } else {
+      const refVac = (branchVacs || [])[0];
+      const posLower = targetPosition.toLowerCase();
+      const inferredTrack: TrackType =
+        posLower.includes("menejer") ||
+        posLower.includes("supervayzer") ||
+        posLower.includes("rahbar") ||
+        posLower.includes("direktor")
+          ? "dokon_rahbari"
+          : targetBranch.toLowerCase().includes("ofis")
+          ? "ofis_xodimi"
+          : (app.track as TrackType) || "dokon_xodimi";
+
+      const newId = `vac-tr-${`${targetBranch}-${targetPosition}`
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")}`;
+
+      const payload = {
+        id: newId,
+        track: inferredTrack,
+        region: (refVac?.region as string) || "Toshkent shahri",
+        city: (refVac?.city as string) || "Toshkent",
+        branch: targetBranch,
+        position: targetPosition,
+        shift: params.newShift || (refVac?.shift as string) || "2/2 smena",
+        salary_band: (refVac?.salary_band as string) || "Shtat bo'yicha",
+        headcount: 1,
+        filled_count: 0,
+        sla_days: TRACK_CONFIGS[inferredTrack]?.slaDays || 5,
+        responsible_recruiter_id: params.actorId || "u-admin",
+        hiring_manager_name: params.actorName || "Rekruter",
+        status: "open",
+      };
+      await sb.from("ats_vacancies").upsert(payload, { onConflict: "id" });
+      newVac = payload;
+    }
+  } else if (params.newVacancyId) {
+    const { data: found } = await sb
+      .from("ats_vacancies")
+      .select("*")
+      .eq("id", params.newVacancyId)
+      .maybeSingle();
+    newVac = found;
+  }
+
   if (!newVac) throw new Error("Yangi vakansiya topilmadi");
 
   const { data: oldVac } = app?.vacancy_id
@@ -1694,12 +1761,12 @@ export async function changeApplicationVacancy(params: {
   await sb
     .from("ats_applications")
     .update({
-      vacancy_id: newVac.id,
-      track: newVac.track,
+      vacancy_id: String(newVac.id),
+      track: String(newVac.track),
     })
     .eq("id", params.applicationId);
 
-  if (params.newShift && app.candidate_id) {
+  if (app.candidate_id) {
     const { data: cand } = await sb
       .from("ats_candidates")
       .select("questionnaire_data")
@@ -1711,9 +1778,9 @@ export async function changeApplicationVacancy(params: {
       .update({
         questionnaire_data: {
           ...qData,
-          shift: params.newShift,
-          branch: newVac.branch,
-          position: newVac.position,
+          ...(params.newShift ? { shift: params.newShift } : {}),
+          branch: String(newVac.branch || qData.branch || ""),
+          position: String(newVac.position || qData.position || ""),
         },
       })
       .eq("id", app.candidate_id);
@@ -1724,7 +1791,7 @@ export async function changeApplicationVacancy(params: {
     entityId: params.applicationId,
     actorId: params.actorId,
     actorName: params.actorName,
-    action: `Lavozim/Filial/Smena o'zgartirildi: ${oldVac?.position || "?"} (${oldVac?.branch || ""}) → ${newVac.position} (${newVac.branch})${params.newShift ? `, Smena: ${params.newShift}` : ""}`,
+    action: `Lavozim/Filial/Smena o'zgartirildi: ${oldVac?.position || "?"} (${oldVac?.branch || ""}) → ${String(newVac.position)} (${String(newVac.branch)})${params.newShift ? `, Smena: ${params.newShift}` : ""}`,
   });
 }
 

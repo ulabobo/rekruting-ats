@@ -1008,6 +1008,7 @@ export default function CandidateDrawer({
                 "Smena / ish grafigi mos emas",
                 "Suhbatdan o'ta olmadi",
                 "Aloqaga chiqib bo'lmadi",
+                "Ish izlamayapti",
                 "Boshqa sabab",
               ].map((reasonOpt) => (
                 <label

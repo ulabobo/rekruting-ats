@@ -168,6 +168,7 @@ export default function AtsDashboard({
     appId: string;
     date: string;
     time: string;
+    note: string;
   } | null>(null);
 
   const pushMobileToast = (
@@ -399,7 +400,8 @@ export default function AtsDashboard({
   const executeMoveStage = async (
     appId: string,
     targetStage: string,
-    interviewDate?: string
+    interviewDate?: string,
+    interviewNote?: string
   ) => {
     const res = await fetch("/api/ats", {
       method: "POST",
@@ -412,6 +414,7 @@ export default function AtsDashboard({
         actorName: currentUser.fullName,
         lang,
         interviewDate,
+        interviewNote,
       }),
     });
     const data = await res.json();
@@ -430,7 +433,7 @@ export default function AtsDashboard({
 
     if (targetStage === "rahbar_suhbati") {
       const tomorrowIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
-      setInterviewModal({ appId, date: tomorrowIso, time: "" });
+      setInterviewModal({ appId, date: tomorrowIso, time: "", note: "" });
       return;
     }
 
@@ -1381,6 +1384,24 @@ export default function AtsDashboard({
                 />
               </div>
             </div>
+            <div>
+              <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                {lang === "ru" ? "Комментарий для менеджера (необяз.)" : "Menejer uchun izoh (ixtiyoriy)"}
+              </label>
+              <textarea
+                rows={2}
+                value={interviewModal.note}
+                onChange={(e) =>
+                  setInterviewModal({ ...interviewModal, note: e.target.value })
+                }
+                placeholder={
+                  lang === "ru"
+                    ? "Например: опыт в продажах 2 года, может выйти на 2-смену..."
+                    : "Masalan: savdoda 2 yil tajriba, 2-smenaga qulay..."
+                }
+                className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+              />
+            </div>
             <div className="flex justify-end gap-2 pt-1">
               <button
                 type="button"
@@ -1393,12 +1414,12 @@ export default function AtsDashboard({
                 type="button"
                 disabled={!interviewModal.date}
                 onClick={async () => {
-                  const { appId, date, time } = interviewModal;
+                  const { appId, date, time, note } = interviewModal;
                   const parts = date.split("-");
                   const dmy = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : date;
                   const formatted = time.trim() ? `${dmy}, ${time.trim()}` : dmy;
                   setInterviewModal(null);
-                  await executeMoveStage(appId, "rahbar_suhbati", formatted);
+                  await executeMoveStage(appId, "rahbar_suhbati", formatted, note.trim() || undefined);
                 }}
                 className="rounded-xl bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
               >

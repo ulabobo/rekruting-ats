@@ -54,6 +54,7 @@ export async function POST(req: NextRequest) {
         lang: body.lang || "uz",
         customMessage: body.customMessage,
         interviewDate: body.interviewDate,
+        interviewNote: body.interviewNote,
       });
       if (!res.ok) return NextResponse.json({ error: res.error }, { status: 400 });
       const db = await getFullDatabase();

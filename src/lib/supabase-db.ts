@@ -661,6 +661,7 @@ export async function moveApplicationStage(params: {
   lang?: Language;
   customMessage?: string;
   interviewDate?: string;
+  interviewNote?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const sb = getSupabase();
   const { data: app } = await sb
@@ -727,8 +728,12 @@ export async function moveApplicationStage(params: {
 
   await sb.from("ats_applications").update(updateData).eq("id", app.id);
 
-  // Rahbar bilan suhbat sanasini nomzod ma'lumotlariga saqlash (menejer botiga yuborilishidan OLDIN)
-  if (params.targetStage === "rahbar_suhbati" && params.interviewDate?.trim() && app.candidate_id) {
+  // Rahbar bilan suhbat sanasi va izohini nomzod ma'lumotlariga saqlash (menejer botiga yuborilishidan OLDIN)
+  if (
+    params.targetStage === "rahbar_suhbati" &&
+    (params.interviewDate?.trim() || params.interviewNote?.trim()) &&
+    app.candidate_id
+  ) {
     const { data: cRow } = await sb
       .from("ats_candidates")
       .select("questionnaire_data")
@@ -740,7 +745,8 @@ export async function moveApplicationStage(params: {
       .update({
         questionnaire_data: {
           ...prevQd,
-          interviewDate: params.interviewDate.trim(),
+          ...(params.interviewDate?.trim() ? { interviewDate: params.interviewDate.trim() } : {}),
+          ...(params.interviewNote?.trim() ? { interviewNote: params.interviewNote.trim() } : {}),
         },
       })
       .eq("id", app.candidate_id);
@@ -752,8 +758,13 @@ export async function moveApplicationStage(params: {
     actorId: params.actorId,
     actorName: params.actorName,
     action:
-      params.targetStage === "rahbar_suhbati" && params.interviewDate?.trim()
-        ? `Bosqich o'zgartirildi (Suhbat sanasi: ${params.interviewDate.trim()})`
+      params.targetStage === "rahbar_suhbati" && (params.interviewDate?.trim() || params.interviewNote?.trim())
+        ? `Bosqich o'zgartirildi (${[
+            params.interviewDate?.trim() ? `Suhbat: ${params.interviewDate.trim()}` : "",
+            params.interviewNote?.trim() ? `Izoh: ${params.interviewNote.trim()}` : "",
+          ]
+            .filter(Boolean)
+            .join(" | ")})`
         : "Bosqich o'zgartirildi",
     oldValue: app.current_stage,
     newValue: params.targetStage,

@@ -145,6 +145,7 @@ export default function CandidateDrawer({
     message: string;
     interviewDate: string;
     interviewTime: string;
+    interviewNote: string;
   } | null>(null);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [selectedToifa, setSelectedToifa] = useState(
@@ -202,6 +203,7 @@ export default function CandidateDrawer({
       message: defaultMsg,
       interviewDate: tomorrowIso,
       interviewTime: "",
+      interviewNote: "",
     });
   };
 
@@ -215,7 +217,8 @@ export default function CandidateDrawer({
   const handleMoveStage = async (
     targetStage: string,
     customMessage?: string,
-    interviewDateFormatted?: string
+    interviewDateFormatted?: string,
+    interviewNote?: string
   ) => {
     setBusy(true);
     try {
@@ -240,6 +243,7 @@ export default function CandidateDrawer({
           lang,
           customMessage: finalMessage,
           interviewDate: interviewDateFormatted || undefined,
+          interviewNote: interviewNote?.trim() || undefined,
         }),
       });
       const data = await res.json();
@@ -826,17 +830,25 @@ export default function CandidateDrawer({
                     <p className="font-semibold text-slate-400">—</p>
                   )}
                 </div>
-                {candidate.questionnaireData?.interviewDate && (
+                {(candidate.questionnaireData?.interviewDate ||
+                  candidate.questionnaireData?.interviewNote) && (
                   <div className="col-span-2 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2">
                     <p className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
                       {lang === "ru"
                         ? "Дата собеседования с руководителем"
                         : "Rahbar bilan suhbat sanasi"}
                     </p>
-                    <p className="mt-0.5 flex items-center gap-1.5 text-sm font-extrabold text-blue-900">
-                      <CalendarDays className="h-4 w-4 text-blue-600" />
-                      {candidate.questionnaireData.interviewDate}
-                    </p>
+                    {candidate.questionnaireData?.interviewDate && (
+                      <p className="mt-0.5 flex items-center gap-1.5 text-sm font-extrabold text-blue-900">
+                        <CalendarDays className="h-4 w-4 text-blue-600" />
+                        {candidate.questionnaireData.interviewDate}
+                      </p>
+                    )}
+                    {candidate.questionnaireData?.interviewNote && (
+                      <p className="mt-1 text-xs font-medium text-blue-800">
+                        📝 {candidate.questionnaireData.interviewNote}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -1098,6 +1110,24 @@ export default function CandidateDrawer({
                     />
                   </div>
                 </div>
+                <div className="mt-2">
+                  <label className="mb-0.5 block text-[10px] font-semibold text-blue-700">
+                    {lang === "ru" ? "Комментарий для менеджера (необяз.)" : "Menejer uchun izoh (ixtiyoriy)"}
+                  </label>
+                  <input
+                    type="text"
+                    value={stageConfirm.interviewNote}
+                    onChange={(e) =>
+                      setStageConfirm({ ...stageConfirm, interviewNote: e.target.value })
+                    }
+                    placeholder={
+                      lang === "ru"
+                        ? "Например: опыт в продажах 2 года, может выйти на 2-смену..."
+                        : "Masalan: savdoda 2 yil tajriba, 2-smenaga qulay..."
+                    }
+                    className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-blue-500 focus:outline-none"
+                  />
+                </div>
               </div>
             )}
             <textarea
@@ -1131,6 +1161,9 @@ export default function CandidateDrawer({
                           stageConfirm.interviewDate,
                           stageConfirm.interviewTime
                         )
+                      : undefined,
+                    stageConfirm.targetStage === "rahbar_suhbati"
+                      ? stageConfirm.interviewNote
                       : undefined
                   )
                 }

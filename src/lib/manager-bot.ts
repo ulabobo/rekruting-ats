@@ -100,6 +100,9 @@ export async function sendManagerCandidateCard(
     (qd.interviewDate
       ? `📅 <b>SUHBAT SANASI: ${qd.interviewDate}</b>\n`
       : "") +
+    (qd.interviewNote
+      ? `📝 <b>Rekruter izohi:</b> <i>${qd.interviewNote}</i>\n`
+      : "") +
     `🏢 <b>Filial:</b> ${vac?.branch || qd.branch || "—"} | 💼 <b>${vac?.position || qd.position || "—"}</b>\n` +
     `📱 <b>Telefon:</b> ${cand.phone || "—"}\n` +
     `🎂 <b>Tug'ilgan sana:</b> ${cand.birth_date || qd.birthDate || "—"} (${cand.gender || qd.gender || "—"})\n` +

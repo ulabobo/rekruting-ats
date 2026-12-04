@@ -862,6 +862,7 @@ export default function AtsDashboard({
             <AllCandidatesPanel
               db={db}
               lang={lang}
+              searchQuery={searchQuery}
               onSelectApp={(id) => setSelectedAppId(id)}
             />
           )}
@@ -870,6 +871,7 @@ export default function AtsDashboard({
             <AllCandidatesPanel
               db={db}
               lang={lang}
+              searchQuery={searchQuery}
               lockedFilter="reserved"
               onSelectApp={(id) => setSelectedAppId(id)}
             />
@@ -879,6 +881,7 @@ export default function AtsDashboard({
             <AllCandidatesPanel
               db={db}
               lang={lang}
+              searchQuery={searchQuery}
               lockedFilter="blacklist"
               onSelectApp={(id) => setSelectedAppId(id)}
             />

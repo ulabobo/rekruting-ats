@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { Search, X } from "lucide-react";
 import { AtsDatabase, Language } from "@/types/ats";
 import { getStageLabel, getTrackTitle } from "@/lib/stages";
 import { UI_TEXT } from "@/lib/i18n";
@@ -8,21 +9,59 @@ import { UI_TEXT } from "@/lib/i18n";
 export default function AllCandidatesPanel({
   db,
   lang,
+  searchQuery = "",
   onSelectApp,
   lockedFilter,
 }: {
   db: AtsDatabase;
   lang: Language;
+  searchQuery?: string;
   onSelectApp: (appId: string) => void;
   lockedFilter?: "reserved" | "blacklist";
 }) {
   const t = UI_TEXT[lang];
   const [statusFilter, setStatusFilter] = useState<string>(lockedFilter || "all");
+  const [localQuery, setLocalQuery] = useState("");
   const effectiveFilter = lockedFilter || statusFilter;
+  const combinedQuery = `${searchQuery} ${localQuery}`.trim();
 
   const filtered = db.applications.filter((a) => {
-    if (effectiveFilter === "all") return true;
-    return a.status === effectiveFilter;
+    if (effectiveFilter !== "all" && a.status !== effectiveFilter) return false;
+    if (!combinedQuery) return true;
+
+    const cand = db.candidates.find((c) => c.id === a.candidateId);
+    const vac = db.vacancies.find((v) => v.id === a.vacancyId);
+    const qdValues = cand?.questionnaireData
+      ? Object.values(cand.questionnaireData).filter(Boolean).join(" ")
+      : "";
+    const haystack = [
+      cand?.fullName,
+      cand?.phone,
+      cand?.phone?.replace(/\D/g, ""),
+      cand?.city,
+      cand?.address,
+      cand?.education,
+      cand?.experienceYears,
+      cand?.lastWorkplace,
+      cand?.source,
+      (cand?.tags || []).join(" "),
+      vac?.position,
+      vac?.branch,
+      vac?.region,
+      getStageLabel(a.track, a.currentStage, lang),
+      getTrackTitle(a.track, lang),
+      a.rejectionReason,
+      qdValues,
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+
+    const tokens = combinedQuery.toLowerCase().split(/\s+/).filter(Boolean);
+    return tokens.every((tok) => {
+      const digits = tok.replace(/\D/g, "");
+      return haystack.includes(tok) || (digits.length >= 4 && haystack.includes(digits));
+    });
   });
 
   const panelTitle =
@@ -80,6 +119,35 @@ export default function AllCandidatesPanel({
             ))}
           </div>
         )}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="relative w-full max-w-md">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <input
+            type="text"
+            value={localQuery}
+            onChange={(e) => setLocalQuery(e.target.value)}
+            placeholder={
+              lang === "ru"
+                ? "Поиск по ФИО, телефону, филиалу, должности, адресу..."
+                : "Ism, telefon, filial, lavozim, manzil bo'yicha qidirish..."
+            }
+            className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-9 text-xs font-medium text-slate-800 shadow-2xs focus:border-blue-500 focus:outline-none"
+          />
+          {localQuery && (
+            <button
+              type="button"
+              onClick={() => setLocalQuery("")}
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+        <span className="text-xs font-semibold text-slate-500">
+          {lang === "ru" ? `Найдено: ${filtered.length}` : `Topildi: ${filtered.length} ta`}
+        </span>
       </div>
 
       <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">

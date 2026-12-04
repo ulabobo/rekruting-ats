@@ -56,7 +56,6 @@ interface SessionState {
 const STEP_ORDER: Step[] = [
   "hasExp",
   "firstName",
-  "lastName",
   "birthDate",
   "address",
   "phone",
@@ -186,7 +185,10 @@ async function askNextQuestion(token: string, chatId: number, st: SessionState) 
         },
       });
     case "firstName":
-      return sendTelegramMessage(String(chatId), `${hdr}Ismingizni kiriting:`);
+      return sendTelegramMessage(
+        String(chatId),
+        `${hdr}Familiya va ismingizni bittada kiriting:\n<i>Namuna: Mavlonov Ali</i>`
+      );
     case "lastName":
       return sendTelegramMessage(String(chatId), `${hdr}Familiyangizni kiriting:`);
     case "birthDate":
@@ -1092,8 +1094,19 @@ export async function POST(req: NextRequest) {
     if (!st || st.step === "idle") return NextResponse.json({ ok: true });
 
     if (st.step === "firstName") {
-      st.answers.firstName = text;
-      st.step = "lastName";
+      const cleanName = text.replace(/\s+/g, " ").trim();
+      const parts = cleanName.split(" ").filter(Boolean);
+      if (parts.length < 2) {
+        await sendTelegramMessage(
+          String(chatId),
+          "Iltimos, familiya va ismingizni to'liq bittada yozing.\n<i>Namuna: Mavlonov Ali</i>"
+        );
+        return NextResponse.json({ ok: true });
+      }
+      st.answers.lastName = parts[0];
+      st.answers.firstName = parts.slice(1).join(" ");
+      st.answers.fullName = cleanName;
+      st.step = "birthDate";
     } else if (st.step === "lastName") {
       st.answers.lastName = text;
       st.step = "birthDate";

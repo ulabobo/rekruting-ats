@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   addDocument,
+  calculateExactAge,
   createApplicationFromLead,
   createReserveCandidate,
   getSupabase,
@@ -889,6 +890,9 @@ export async function POST(req: NextRequest) {
           });
         }
 
+        const exactAge = calculateExactAge(st.answers.birthDate);
+        const isUnderage = exactAge !== null && exactAge < 18;
+
         await clearSession(chatId);
         await trackBotFunnelStep({
           chatId,
@@ -901,7 +905,11 @@ export async function POST(req: NextRequest) {
           token,
           chatId,
           msgId,
-          "✅ Arizangiz muvaffaqiyatli qabul qilindi! Har bir bosqich o'zgarishi haqida shu bot orqali xabar olasiz."
+          isUnderage
+            ? `ℹ️ <b>Arizangiz qabul qilindi va kadrlar zaxirasiga olindi!</b>\n\n` +
+                `Biz xodimlarni <b>18 yoshdan</b> boshlab ishga qabul qilamiz (sizning yoshingiz: <b>${exactAge} yosh</b>). ` +
+                `18 yoshga to'lishingiz bilan siz bilan bog'lanamiz! 🤝`
+            : "✅ Arizangiz muvaffaqiyatli qabul qilindi! Har bir bosqich o'zgarishi haqida shu bot orqali xabar olasiz."
         );
         return NextResponse.json({ ok: true });
       }

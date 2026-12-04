@@ -33,6 +33,41 @@ export function normalizePhone(raw: string): string {
   return raw.startsWith("+") ? raw : `+${digits}`;
 }
 
+export function calculateExactAge(birthDate?: string | null): number | null {
+  if (!birthDate) return null;
+  const s = birthDate.trim();
+  const now = new Date();
+  let year: number | null = null;
+  let month: number | null = null;
+  let day: number | null = null;
+
+  const mIso = s.match(/^(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+  const mDmy = s.match(/^(\d{1,2})[-./](\d{1,2})[-./](\d{4})/);
+  if (mIso) {
+    year = Number(mIso[1]);
+    month = Number(mIso[2]);
+    day = Number(mIso[3]);
+  } else if (mDmy) {
+    day = Number(mDmy[1]);
+    month = Number(mDmy[2]);
+    year = Number(mDmy[3]);
+  } else {
+    const y4 = s.match(/(19\d{2}|20\d{2})/);
+    if (y4) year = Number(y4[1]);
+  }
+
+  if (!year || year < 1945 || year > now.getFullYear()) return null;
+  let age = now.getFullYear() - year;
+  if (month && day) {
+    const curMonth = now.getMonth() + 1;
+    const curDay = now.getDate();
+    if (curMonth < month || (curMonth === month && curDay < day)) {
+      age -= 1;
+    }
+  }
+  return age >= 0 && age <= 85 ? age : null;
+}
+
 export function uid(prefix: string): string {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 }
@@ -573,6 +608,8 @@ export async function createApplicationFromLead(input: {
     rawFirstStage === "ichki_nomzod" && input.source !== "Ichki nomzod"
       ? "otklik"
       : rawFirstStage;
+  const exactAge = calculateExactAge(input.birthDate || input.questionnaireData?.birthDate);
+  const isUnderage = exactAge !== null && exactAge < 18;
   const appId = uid("app");
 
   await sb.from("ats_applications").insert({
@@ -581,7 +618,10 @@ export async function createApplicationFromLead(input: {
     vacancy_id: vac.id,
     track,
     current_stage: firstStage,
-    status: "active",
+    status: isUnderage ? "reserved" : "active",
+    rejection_reason: isUnderage
+      ? `Yosh chegarasi: ${exactAge} yosh (minimum 18 yosh)`
+      : null,
     match_score: isDuplicate ? 65 : 80,
     assigned_recruiter_id: vac.responsible_recruiter_id,
     is_duplicate_warning: isDuplicate,
@@ -592,10 +632,12 @@ export async function createApplicationFromLead(input: {
     entityId: appId,
     actorId: "system",
     actorName: input.source,
-    action: isDuplicate
+    action: isUnderage
+      ? `18 yoshdan kichik (${exactAge} yosh) — avtomatik Zaxiraga olindi`
+      : isDuplicate
       ? "Yangi ariza tushdi (QAYTA MUROJAAT)"
       : "Yangi ariza qabul qilindi",
-    newValue: firstStage,
+    newValue: isUnderage ? "reserved" : firstStage,
   });
 
   if (isDuplicate) {
@@ -1354,6 +1396,8 @@ export async function createReserveCandidate(input: {
     }
   }
 
+  const exactAge = calculateExactAge(input.birthDate || input.questionnaireData?.birthDate);
+  const isUnderage = exactAge !== null && exactAge < 18;
   const appId = uid("app");
   await sb.from("ats_applications").insert({
     id: appId,
@@ -1361,7 +1405,10 @@ export async function createReserveCandidate(input: {
     vacancy_id: targetVacId,
     track: targetTrack,
     current_stage: "otklik",
-    status: "active",
+    status: isUnderage ? "reserved" : "active",
+    rejection_reason: isUnderage
+      ? `Yosh chegarasi: ${exactAge} yosh (minimum 18 yosh)`
+      : null,
     match_score: 75,
     assigned_recruiter_id: targetRecruiterId,
     is_duplicate_warning: Boolean(existing),
@@ -1372,7 +1419,9 @@ export async function createReserveCandidate(input: {
     entityId: appId,
     actorId: "system",
     actorName: "Telegram Bot",
-    action: `Yangi ariza qabul qilindi (${input.city})`,
+    action: isUnderage
+      ? `18 yoshdan kichik (${exactAge} yosh) — avtomatik Zaxiraga olindi (${input.city})`
+      : `Yangi ariza qabul qilindi (${input.city})`,
     newValue: "otklik",
   });
 

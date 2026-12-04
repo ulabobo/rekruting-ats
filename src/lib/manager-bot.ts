@@ -97,6 +97,9 @@ export async function sendManagerCandidateCard(
 
   const caption =
     `👤 <b>${cand.full_name}</b>\n` +
+    (qd.interviewDate
+      ? `📅 <b>SUHBAT SANASI: ${qd.interviewDate}</b>\n`
+      : "") +
     `🏢 <b>Filial:</b> ${vac?.branch || qd.branch || "—"} | 💼 <b>${vac?.position || qd.position || "—"}</b>\n` +
     `📱 <b>Telefon:</b> ${cand.phone || "—"}\n` +
     `🎂 <b>Tug'ilgan sana:</b> ${cand.birth_date || qd.birthDate || "—"} (${cand.gender || qd.gender || "—"})\n` +
@@ -345,11 +348,13 @@ export async function handleManagerCommand(
     const buttons = apps.map((a, idx) => {
       const c = cMap.get(a.candidate_id);
       const v = vMap.get(a.vacancy_id);
-      const att = (c?.questionnaire_data as Record<string, string> | undefined)?.interviewAttendance;
+      const qdItem = (c?.questionnaire_data as Record<string, string> | undefined) || {};
+      const att = qdItem.interviewAttendance;
       const icon = att === "arrived" ? "🟢" : att === "no_show" ? "🔴" : "⏳";
+      const dateTag = qdItem.interviewDate ? ` • 📅 ${qdItem.interviewDate}` : "";
       return [
         {
-          text: `${icon} ${idx + 1}. ${c?.full_name || "Nomzod"} — ${v?.position || ""}`,
+          text: `${icon} ${idx + 1}. ${c?.full_name || "Nomzod"} — ${v?.position || ""}${dateTag}`,
           callback_data: `mgr:view:${a.id}`,
         },
       ];

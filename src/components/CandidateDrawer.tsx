@@ -143,6 +143,8 @@ export default function CandidateDrawer({
   const [stageConfirm, setStageConfirm] = useState<{
     targetStage: string;
     message: string;
+    interviewDate: string;
+    interviewTime: string;
   } | null>(null);
   const [showPhotoModal, setShowPhotoModal] = useState(false);
   const [selectedToifa, setSelectedToifa] = useState(
@@ -194,12 +196,38 @@ export default function CandidateDrawer({
             : `Assalomu alaykum, ${candidate.fullName}! Siz ${vacancy.branch} filialidagi ${vacancy.position} lavozimi bo'yicha «${getStageLabel(application.track, targetStage, "uz")}» bosqichiga o'tdingiz.`;
       }
     }
-    setStageConfirm({ targetStage, message: defaultMsg });
+    const tomorrowIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    setStageConfirm({
+      targetStage,
+      message: defaultMsg,
+      interviewDate: tomorrowIso,
+      interviewTime: "",
+    });
   };
 
-  const handleMoveStage = async (targetStage: string, customMessage?: string) => {
+  const formatInterviewDisplay = (isoDate?: string, timeStr?: string) => {
+    if (!isoDate) return "";
+    const parts = isoDate.split("-");
+    const dmy = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : isoDate;
+    return timeStr?.trim() ? `${dmy}, ${timeStr.trim()}` : dmy;
+  };
+
+  const handleMoveStage = async (
+    targetStage: string,
+    customMessage?: string,
+    interviewDateFormatted?: string
+  ) => {
     setBusy(true);
     try {
+      let finalMessage = customMessage;
+      if (
+        targetStage === "rahbar_suhbati" &&
+        interviewDateFormatted &&
+        finalMessage &&
+        !finalMessage.includes(interviewDateFormatted)
+      ) {
+        finalMessage = `${finalMessage}\n\n📅 Taxminiy suhbat sanasi: ${interviewDateFormatted}`;
+      }
       const res = await fetch("/api/ats", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -210,7 +238,8 @@ export default function CandidateDrawer({
           actorId: currentUser.id,
           actorName: currentUser.fullName,
           lang,
-          customMessage,
+          customMessage: finalMessage,
+          interviewDate: interviewDateFormatted || undefined,
         }),
       });
       const data = await res.json();
@@ -797,6 +826,19 @@ export default function CandidateDrawer({
                     <p className="font-semibold text-slate-400">—</p>
                   )}
                 </div>
+                {candidate.questionnaireData?.interviewDate && (
+                  <div className="col-span-2 rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2">
+                    <p className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
+                      {lang === "ru"
+                        ? "Дата собеседования с руководителем"
+                        : "Rahbar bilan suhbat sanasi"}
+                    </p>
+                    <p className="mt-0.5 flex items-center gap-1.5 text-sm font-extrabold text-blue-900">
+                      <CalendarDays className="h-4 w-4 text-blue-600" />
+                      {candidate.questionnaireData.interviewDate}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
 
@@ -1019,6 +1061,45 @@ export default function CandidateDrawer({
                 <X className="h-4 w-4" />
               </button>
             </div>
+            {stageConfirm.targetStage === "rahbar_suhbati" && (
+              <div className="rounded-xl border border-blue-200 bg-blue-50/70 p-3">
+                <p className="mb-2 flex items-center gap-1.5 text-xs font-bold text-blue-900">
+                  <CalendarDays className="h-4 w-4 text-blue-600" />
+                  {lang === "ru"
+                    ? "Ориентировочная дата прихода на собеседование *"
+                    : "Taxminiy suhbatga kelish sanasi va vaqti *"}
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="mb-0.5 block text-[10px] font-semibold text-blue-700">
+                      {lang === "ru" ? "Дата" : "Sana *"}
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={stageConfirm.interviewDate}
+                      onChange={(e) =>
+                        setStageConfirm({ ...stageConfirm, interviewDate: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-0.5 block text-[10px] font-semibold text-blue-700">
+                      {lang === "ru" ? "Время (необяз.)" : "Vaqt (ixtiyoriy)"}
+                    </label>
+                    <input
+                      type="time"
+                      value={stageConfirm.interviewTime}
+                      onChange={(e) =>
+                        setStageConfirm({ ...stageConfirm, interviewTime: e.target.value })
+                      }
+                      className="w-full rounded-lg border border-blue-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
             <textarea
               rows={7}
               value={stageConfirm.message}
@@ -1037,9 +1118,21 @@ export default function CandidateDrawer({
               </button>
               <button
                 type="button"
-                disabled={busy}
+                disabled={
+                  busy ||
+                  (stageConfirm.targetStage === "rahbar_suhbati" && !stageConfirm.interviewDate)
+                }
                 onClick={() =>
-                  handleMoveStage(stageConfirm.targetStage, stageConfirm.message)
+                  handleMoveStage(
+                    stageConfirm.targetStage,
+                    stageConfirm.message,
+                    stageConfirm.targetStage === "rahbar_suhbati"
+                      ? formatInterviewDisplay(
+                          stageConfirm.interviewDate,
+                          stageConfirm.interviewTime
+                        )
+                      : undefined
+                  )
                 }
                 className="rounded-xl bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
               >

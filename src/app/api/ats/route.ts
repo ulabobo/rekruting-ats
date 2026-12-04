@@ -53,6 +53,7 @@ export async function POST(req: NextRequest) {
         actorName: body.actorName || "Admin",
         lang: body.lang || "uz",
         customMessage: body.customMessage,
+        interviewDate: body.interviewDate,
       });
       if (!res.ok) return NextResponse.json({ error: res.error }, { status: 400 });
       const db = await getFullDatabase();

@@ -660,6 +660,7 @@ export async function moveApplicationStage(params: {
   actorName: string;
   lang?: Language;
   customMessage?: string;
+  interviewDate?: string;
 }): Promise<{ ok: boolean; error?: string }> {
   const sb = getSupabase();
   const { data: app } = await sb
@@ -726,12 +727,34 @@ export async function moveApplicationStage(params: {
 
   await sb.from("ats_applications").update(updateData).eq("id", app.id);
 
+  // Rahbar bilan suhbat sanasini nomzod ma'lumotlariga saqlash (menejer botiga yuborilishidan OLDIN)
+  if (params.targetStage === "rahbar_suhbati" && params.interviewDate?.trim() && app.candidate_id) {
+    const { data: cRow } = await sb
+      .from("ats_candidates")
+      .select("questionnaire_data")
+      .eq("id", app.candidate_id)
+      .maybeSingle();
+    const prevQd = (cRow?.questionnaire_data as Record<string, string>) || {};
+    await sb
+      .from("ats_candidates")
+      .update({
+        questionnaire_data: {
+          ...prevQd,
+          interviewDate: params.interviewDate.trim(),
+        },
+      })
+      .eq("id", app.candidate_id);
+  }
+
   await logAudit({
     entityType: "application",
     entityId: app.id,
     actorId: params.actorId,
     actorName: params.actorName,
-    action: "Bosqich o'zgartirildi",
+    action:
+      params.targetStage === "rahbar_suhbati" && params.interviewDate?.trim()
+        ? `Bosqich o'zgartirildi (Suhbat sanasi: ${params.interviewDate.trim()})`
+        : "Bosqich o'zgartirildi",
     oldValue: app.current_stage,
     newValue: params.targetStage,
   });

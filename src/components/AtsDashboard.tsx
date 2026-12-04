@@ -164,6 +164,11 @@ export default function AtsDashboard({
   >([]);
   const seenNotifIds = useRef<Set<string>>(new Set(initialDb.notifications.map((n) => n.id)));
   const [draggedAppId, setDraggedAppId] = useState<string | null>(null);
+  const [interviewModal, setInterviewModal] = useState<{
+    appId: string;
+    date: string;
+    time: string;
+  } | null>(null);
 
   const pushMobileToast = (
     type: "info" | "warning" | "success" | "action",
@@ -391,11 +396,11 @@ export default function AtsDashboard({
 
   const unreadNotifs = db.notifications.filter((n) => !n.read).length;
 
-  const handleDropToStage = async (targetStage: string) => {
-    if (!draggedAppId) return;
-    const appId = draggedAppId;
-    setDraggedAppId(null);
-
+  const executeMoveStage = async (
+    appId: string,
+    targetStage: string,
+    interviewDate?: string
+  ) => {
     const res = await fetch("/api/ats", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -406,6 +411,7 @@ export default function AtsDashboard({
         actorId: currentUser.id,
         actorName: currentUser.fullName,
         lang,
+        interviewDate,
       }),
     });
     const data = await res.json();
@@ -415,6 +421,20 @@ export default function AtsDashboard({
       setDb(data.db);
       showBanner("ok", getStageLabel(activeTrack, targetStage, lang));
     }
+  };
+
+  const handleDropToStage = async (targetStage: string) => {
+    if (!draggedAppId) return;
+    const appId = draggedAppId;
+    setDraggedAppId(null);
+
+    if (targetStage === "rahbar_suhbati") {
+      const tomorrowIso = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+      setInterviewModal({ appId, date: tomorrowIso, time: "" });
+      return;
+    }
+
+    await executeMoveStage(appId, targetStage);
   };
 
   const selectedApp = db.applications.find((a) => a.id === selectedAppId) || null;
@@ -1205,6 +1225,12 @@ export default function AtsDashboard({
 
                                   {/* Tags */}
                                   <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                    {cand.questionnaireData?.interviewDate && (
+                                      <span className="rounded-full border border-blue-200 bg-blue-50 px-2.5 py-0.5 text-[10px] font-bold text-blue-700">
+                                        📅 {lang === "ru" ? "Собес." : "Suhbat"}:{" "}
+                                        {cand.questionnaireData.interviewDate}
+                                      </span>
+                                    )}
                                     {formattedTestDate ? (
                                       <span className="rounded-full border border-violet-200 bg-violet-50 px-2.5 py-0.5 text-[10px] font-bold text-violet-700">
                                         📅 {lang === "ru" ? "Тест" : "Sinov"}: {formattedTestDate}
@@ -1297,6 +1323,91 @@ export default function AtsDashboard({
           )}
         </main>
       </div>
+
+      {interviewModal && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setInterviewModal(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+        >
+          <div className="w-full max-w-sm space-y-4 rounded-2xl border border-slate-200 bg-white p-5 text-xs shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+              <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                <Calendar className="h-4 w-4 text-blue-600" />
+                {lang === "ru"
+                  ? "Дата собеседования с руководителем"
+                  : "Rahbar bilan suhbat sanasi"}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setInterviewModal(null)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500">
+              {lang === "ru"
+                ? "Укажите ориентировочную дату прихода кандидата — она сразу отобразится менеджеру в боте и на карточке."
+                : "Nomzodning taxminiy suhbatga kelish sanasini kiriting — bu sana menejer botida va kartochkada aniq ko'rinadi."}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                  {lang === "ru" ? "Дата *" : "Sana *"}
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={interviewModal.date}
+                  onChange={(e) =>
+                    setInterviewModal({ ...interviewModal, date: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-bold text-slate-700">
+                  {lang === "ru" ? "Время (необяз.)" : "Vaqt (ixtiyoriy)"}
+                </label>
+                <input
+                  type="time"
+                  value={interviewModal.time}
+                  onChange={(e) =>
+                    setInterviewModal({ ...interviewModal, time: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold text-slate-900 focus:border-blue-500 focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setInterviewModal(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2 font-semibold text-slate-600 hover:bg-slate-50"
+              >
+                {lang === "ru" ? "Отмена" : "Bekor qilish"}
+              </button>
+              <button
+                type="button"
+                disabled={!interviewModal.date}
+                onClick={async () => {
+                  const { appId, date, time } = interviewModal;
+                  const parts = date.split("-");
+                  const dmy = parts.length === 3 ? `${parts[2]}.${parts[1]}.${parts[0]}` : date;
+                  const formatted = time.trim() ? `${dmy}, ${time.trim()}` : dmy;
+                  setInterviewModal(null);
+                  await executeMoveStage(appId, "rahbar_suhbati", formatted);
+                }}
+                className="rounded-xl bg-blue-600 px-4 py-2 font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+              >
+                {lang === "ru" ? "Перевести и уведомить" : "O'tkazish va yuborish"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {selectedApp && (
         <CandidateDrawer

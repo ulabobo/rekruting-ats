@@ -1102,6 +1102,7 @@ export default function CandidateDrawer({
                 "Suhbatdan o'ta olmadi",
                 "Aloqaga chiqib bo'lmadi",
                 "Ish izlamayapti",
+                "Yosh talabiga mos kelmadi",
                 "Boshqa sabab",
               ].map((reasonOpt) => (
                 <label

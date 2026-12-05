@@ -164,6 +164,7 @@ export default function AtsDashboard({
   >([]);
   const seenNotifIds = useRef<Set<string>>(new Set(initialDb.notifications.map((n) => n.id)));
   const [draggedAppId, setDraggedAppId] = useState<string | null>(null);
+  const [stageLimits, setStageLimits] = useState<Record<string, number>>({});
   const [interviewModal, setInterviewModal] = useState<{
     appId: string;
     date: string;
@@ -276,11 +277,24 @@ export default function AtsDashboard({
     return age >= 14 && age <= 75 ? age : null;
   };
 
+  const candById = useMemo(
+    () => new Map(db.candidates.map((c) => [c.id, c])),
+    [db.candidates]
+  );
+  const vacById = useMemo(
+    () => new Map(db.vacancies.map((v) => [v.id, v])),
+    [db.vacancies]
+  );
+  const onbByAppId = useMemo(
+    () => new Map((db.onboardingFlows || []).map((f) => [f.applicationId, f])),
+    [db.onboardingFlows]
+  );
+
   const trackApps = useMemo(() => {
     return db.applications.filter((app) => {
       if (app.track !== activeTrack) return false;
-      const cand = db.candidates.find((c) => c.id === app.candidateId);
-      const vac = db.vacancies.find((v) => v.id === app.vacancyId);
+      const cand = candById.get(app.candidateId);
+      const vac = vacById.get(app.vacancyId);
       if (!cand || !vac) return false;
 
       if (searchQuery.trim()) {
@@ -1112,9 +1126,11 @@ export default function AtsDashboard({
                               {t.emptyColumn}
                             </div>
                           ) : (
-                            stageApps.map((app) => {
-                              const cand = db.candidates.find((c) => c.id === app.candidateId)!;
-                              const vac = db.vacancies.find((v) => v.id === app.vacancyId)!;
+                            <>
+                            {stageApps.slice(0, stageLimits[stage.id] || 30).map((app) => {
+                              const cand = candById.get(app.candidateId);
+                              const vac = vacById.get(app.vacancyId);
+                              if (!cand || !vac) return null;
                               const ratingPillClass =
                                 app.matchScore >= 75
                                   ? "bg-emerald-500 text-white"
@@ -1128,9 +1144,7 @@ export default function AtsDashboard({
                               );
 
                               const attendance = cand.questionnaireData?.interviewAttendance;
-                              const onbFlow = db.onboardingFlows?.find(
-                                (f) => f.applicationId === app.id
-                              );
+                              const onbFlow = onbByAppId.get(app.id);
                               const formattedTestDate = (() => {
                                 const raw = onbFlow?.testDate;
                                 if (!raw) return "";
@@ -1181,6 +1195,8 @@ export default function AtsDashboard({
                                       <img
                                         src={cand.avatarUrl}
                                         alt={cand.fullName}
+                                        loading="lazy"
+                                        decoding="async"
                                         className="h-11 w-11 shrink-0 rounded-full border border-slate-200 object-cover shadow-xs"
                                       />
                                     ) : (
@@ -1275,7 +1291,28 @@ export default function AtsDashboard({
                                   </div>
                                 </div>
                               );
-                            })
+                            })}
+                            {stageApps.length > (stageLimits[stage.id] || 30) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setStageLimits((prev) => ({
+                                    ...prev,
+                                    [stage.id]: (prev[stage.id] || 30) + 30,
+                                  }))
+                                }
+                                className="w-full rounded-xl border border-blue-200 bg-blue-50/80 py-2 text-center text-[11px] font-bold text-blue-700 transition hover:bg-blue-100"
+                              >
+                                {lang === "ru"
+                                  ? `Показать ещё (+30 • осталось ${
+                                      stageApps.length - (stageLimits[stage.id] || 30)
+                                    })`
+                                  : `Yana yuklash (+30 • qoldi ${
+                                      stageApps.length - (stageLimits[stage.id] || 30)
+                                    } ta)`}
+                              </button>
+                            )}
+                            </>
                           )}
                         </div>
                       </div>

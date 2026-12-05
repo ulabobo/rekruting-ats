@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
     return new NextResponse(buf, {
       headers: {
         "Content-Type": imgRes.headers.get("content-type") || "image/jpeg",
-        "Cache-Control": "public, max-age=86400",
+        "Cache-Control": "public, max-age=604800, immutable",
       },
     });
   } catch {

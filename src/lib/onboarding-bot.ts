@@ -391,12 +391,11 @@ export async function handleOnboardingCallback(
       })
       .eq("id", flow.id);
 
-    await editOrSendSimple(
-      token,
-      chatId,
-      msgId,
-      `📄 <b>Hujjatlar (1/4)</b>\n\n` +
-        `📸 <b>Pasport yoki ID kartangizning OLD tomoni</b> rasmini yuboring (yorug' va aniq ko'rinsin).`
+    await sendTelegramPhoto(
+      String(chatId),
+      "/samples/id_namuna.jpg",
+      `📄 <b>Hujjatlar (1/4) — Namuna</b>\n\n` +
+        `📸 Yuqoridagi namuna kabi <b>Pasport yoki ID kartangizning OLD tomoni</b> rasmini yuboring (yorug' va aniq ko'rinsin).`
     );
     return true;
   }
@@ -505,11 +504,11 @@ export async function handleOnboardingCallback(
       })
       .eq("id", flow.id);
 
-    await editOrSendSimple(
-      token,
-      chatId,
-      msgId,
-      `📄 <b>Hujjatlarni qayta yuborish (1/4)</b>\n\nIltimos, <b>Pasport yoki ID kartangizning OLD tomoni</b> rasmini aniq qilib yuboring:`
+    await sendTelegramPhoto(
+      String(chatId),
+      "/samples/id_namuna.jpg",
+      `📄 <b>Hujjatlarni qayta yuborish (1/4) — Namuna</b>\n\n` +
+        `📸 Yuqoridagi namuna kabi <b>Pasport yoki ID kartangizning OLD tomoni</b> rasmini aniq qilib yuboring:`
     );
     return true;
   }

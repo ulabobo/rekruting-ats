@@ -1,9 +1,10 @@
 "use client";
 
 import React, { useState } from "react";
-import { Bot, ClipboardList, Folder, ImagePlus, Plus, Shield, Trash2, Users, X } from "lucide-react";
+import { Bot, Building2, ClipboardList, ExternalLink, Folder, ImagePlus, MapPin, Plus, Shield, Trash2, Users, X } from "lucide-react";
 import {
   AtsDatabase,
+  BranchProfile,
   Language,
   OnboardingFolderItem,
   SurveyQuestionItem,
@@ -11,7 +12,7 @@ import {
   User,
 } from "@/types/ats";
 import { TRACK_CONFIGS, getTrackTitle } from "@/lib/stages";
-import { DEFAULT_ONBOARDING_FOLDERS, DEFAULT_SURVEY_ITEMS } from "@/lib/telegram";
+import { DEFAULT_BRANCH_PROFILES, DEFAULT_ONBOARDING_FOLDERS, DEFAULT_SURVEY_ITEMS } from "@/lib/telegram";
 
 export default function AdminSettingsPanel({
   db,
@@ -24,8 +25,64 @@ export default function AdminSettingsPanel({
   lang: Language;
   onUpdateDb: (db: AtsDatabase) => void;
 }) {
-  const [tab, setTab] = useState<"templates" | "profiles" | "users" | "rules">("templates");
+  const [tab, setTab] = useState<"templates" | "profiles" | "branches" | "users" | "rules">("templates");
   const [msg, setMsg] = useState<string | null>(null);
+  const [editingBranch, setEditingBranch] = useState<BranchProfile | null>(null);
+  const [isNewBranch, setIsNewBranch] = useState(false);
+  const [savingBranch, setSavingBranch] = useState(false);
+
+  const branchProfilesList: BranchProfile[] =
+    db.settings.branchProfiles && db.settings.branchProfiles.length > 0
+      ? db.settings.branchProfiles
+      : DEFAULT_BRANCH_PROFILES;
+
+  const persistBranchProfiles = async (nextList: BranchProfile[], toastText: string) => {
+    setSavingBranch(true);
+    try {
+      const nextSettings = { ...db.settings, branchProfiles: nextList };
+      const res = await fetch("/api/ats", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "update_settings",
+          settings: nextSettings,
+        }),
+      });
+      const data = await res.json();
+      if (data.db) {
+        onUpdateDb(data.db);
+        setMsg(toastText);
+        setTimeout(() => setMsg(null), 3000);
+      }
+    } finally {
+      setSavingBranch(false);
+    }
+  };
+
+  const handleBranchPhotoUpload = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 960;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          const ratio = Math.min(maxDim / width, maxDim / height);
+          width = Math.round(width * ratio);
+          height = Math.round(height * ratio);
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx?.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL("image/jpeg", 0.82);
+        setEditingBranch((prev) => (prev ? { ...prev, photoUrl: compressed } : prev));
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Position profile form
   const [profTrack, setProfTrack] = useState<TrackType>("dokon_xodimi");
@@ -216,6 +273,15 @@ export default function AdminSettingsPanel({
           >
             <ClipboardList className="h-3.5 w-3.5" />
             {lang === "ru" ? "Профили должностей" : "Lavozim profillari"}
+          </button>
+          <button
+            onClick={() => setTab("branches")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 ${
+              tab === "branches" ? "bg-teal-700 text-white" : "text-slate-600"
+            }`}
+          >
+            <Building2 className="h-3.5 w-3.5" />
+            {lang === "ru" ? "Филиалы" : "Filiallar"}
           </button>
           {currentUser.role === "admin" && (
             <button
@@ -1350,6 +1416,299 @@ export default function AdminSettingsPanel({
           >
             {lang === "ru" ? "Сохранить" : "Saqlash"}
           </button>
+        </div>
+      )}
+
+      {tab === "branches" && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <Building2 className="h-4 w-4 text-teal-600" />
+                {lang === "ru"
+                  ? "Филиалы (фото, описание и локация в Telegram-боте)"
+                  : "Filiallar (Telegram botda rasm, ma'lumot va lokatsiya)"}
+              </h3>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                {lang === "ru"
+                  ? "Когда кандидат выбирает филиал в боте, перед списком вакансий показывается фото, описание и ссылка на карту."
+                  : "Nomzod botda filialni tanlaganda vakansiyalardan oldin ushbu rasm, ma'lumot va «Xaritada» havolasi chiqadi."}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setIsNewBranch(true);
+                setEditingBranch({
+                  id: `br-${Date.now().toString(36)}`,
+                  name: "",
+                  photoUrl: "",
+                  description: "",
+                  locationUrl: "",
+                });
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-teal-700 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-teal-800"
+            >
+              <Plus className="h-4 w-4" />
+              {lang === "ru" ? "Добавить филиал" : "Yangi filial qo'shish"}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {branchProfilesList.map((br) => (
+              <div
+                key={br.id}
+                className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:border-teal-300"
+              >
+                <div className="relative h-40 w-full bg-slate-100">
+                  {br.photoUrl ? (
+                    <img
+                      src={br.photoUrl}
+                      alt={br.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full flex-col items-center justify-center text-slate-400">
+                      <ImagePlus className="h-7 w-7 opacity-60" />
+                      <span className="mt-1 text-[11px] font-medium">
+                        {lang === "ru" ? "Нет фото" : "Rasm yuklanmagan"}
+                      </span>
+                    </div>
+                  )}
+                  <span className="absolute left-3 top-3 rounded-full bg-slate-900/75 px-2.5 py-1 text-[11px] font-bold text-white backdrop-blur-xs">
+                    {br.name}
+                  </span>
+                </div>
+                <div className="flex flex-1 flex-col justify-between p-4 text-xs">
+                  <div className="space-y-2">
+                    <p className="line-clamp-3 text-slate-600">
+                      {br.description?.trim()
+                        ? br.description
+                        : lang === "ru"
+                        ? "Описание пока не добавлено..."
+                        : "Ma'lumot hali kiritilmagan..."}
+                    </p>
+                    {br.locationUrl?.trim() ? (
+                      <a
+                        href={br.locationUrl}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-1 text-[11px] font-bold text-blue-700 hover:bg-blue-100"
+                      >
+                        <MapPin className="h-3 w-3" />
+                        Xaritada: Manzilni ko&apos;rish
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                        <MapPin className="h-3 w-3" />
+                        {lang === "ru" ? "Локация не указана" : "Lokatsiya kiritilmagan"}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsNewBranch(false);
+                        setEditingBranch({ ...br });
+                      }}
+                      className="flex-1 rounded-xl bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-slate-800"
+                    >
+                      {lang === "ru" ? "Редактировать" : "Tahrirlash"}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingBranch}
+                      onClick={async () => {
+                        if (!confirm(`«${br.name}» filialini o'chirasizmi?`)) return;
+                        const next = branchProfilesList.filter((x) => x.id !== br.id);
+                        await persistBranchProfiles(
+                          next,
+                          lang === "ru" ? "Филиал удалён!" : "Filial o'chirildi!"
+                        );
+                      }}
+                      className="rounded-xl border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100"
+                      title="O'chirish"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {editingBranch && (
+            <div
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setEditingBranch(null);
+              }}
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
+            >
+              <div className="max-h-[90vh] w-full max-w-lg space-y-4 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-xs shadow-2xl">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                  <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                    <Building2 className="h-4 w-4 text-teal-600" />
+                    {isNewBranch
+                      ? lang === "ru"
+                        ? "Новый филиал"
+                        : "Yangi filial qo'shish"
+                      : `${editingBranch.name} — Tahrirlash`}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setEditingBranch(null)}
+                    className="rounded-lg p-1 text-slate-400 hover:bg-slate-100"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-slate-700">
+                    {lang === "ru" ? "Название филиала *" : "Filial nomi *"}
+                  </label>
+                  <input
+                    type="text"
+                    value={editingBranch.name}
+                    onChange={(e) =>
+                      setEditingBranch({ ...editingBranch, name: e.target.value })
+                    }
+                    placeholder="Masalan: Aura-1, Aura-5, Toshkent ombor"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-900 focus:border-teal-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-slate-700">
+                    {lang === "ru" ? "Фотография филиала" : "Filial rasmi"}
+                  </label>
+                  {editingBranch.photoUrl && (
+                    <div className="relative mb-2 overflow-hidden rounded-xl border border-slate-200">
+                      <img
+                        src={editingBranch.photoUrl}
+                        alt={editingBranch.name}
+                        className="h-44 w-full object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setEditingBranch({ ...editingBranch, photoUrl: "" })}
+                        className="absolute right-2 top-2 rounded-full bg-rose-600 p-1 text-white shadow-sm hover:bg-rose-700"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 font-bold text-teal-700 hover:bg-teal-100">
+                      <ImagePlus className="h-4 w-4" />
+                      {lang === "ru" ? "Загрузить фото" : "Kompyuterdan rasm yuklash"}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleBranchPhotoUpload(f);
+                        }}
+                      />
+                    </label>
+                    <input
+                      type="text"
+                      value={
+                        editingBranch.photoUrl?.startsWith("data:")
+                          ? ""
+                          : editingBranch.photoUrl || ""
+                      }
+                      onChange={(e) =>
+                        setEditingBranch({ ...editingBranch, photoUrl: e.target.value })
+                      }
+                      placeholder="/filiallar/aura-1.jpg yoki rasm URL"
+                      className="min-w-[200px] flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-700 focus:border-teal-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-slate-700">
+                    {lang === "ru" ? "Информация о филиале" : "Filial haqida ma'lumot"}
+                  </label>
+                  <textarea
+                    rows={4}
+                    value={editingBranch.description || ""}
+                    onChange={(e) =>
+                      setEditingBranch({ ...editingBranch, description: e.target.value })
+                    }
+                    placeholder="Manzil, mo'ljal, ish vaqti, jamoa va sharoitlar haqida qisqa ma'lumot..."
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs leading-relaxed text-slate-800 focus:border-teal-500 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block font-bold text-slate-700">
+                    {lang === "ru" ? "Ссылка на карту (Google / Yandex Maps)" : "Lokatsiya havolasi (Google / Yandex Maps)"}
+                  </label>
+                  <input
+                    type="url"
+                    value={editingBranch.locationUrl || ""}
+                    onChange={(e) =>
+                      setEditingBranch({ ...editingBranch, locationUrl: e.target.value })
+                    }
+                    placeholder="https://maps.google.com/... yoki https://yandex.uz/maps/..."
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 focus:border-teal-500 focus:outline-none"
+                  />
+                  {editingBranch.locationUrl?.trim() && (
+                    <p className="mt-1.5 text-[11px] text-slate-500">
+                      Botda ko&apos;rinishi:{" "}
+                      <span className="font-bold text-blue-600 underline">
+                        📍 Xaritada: Manzilni ko&apos;rish ↗
+                      </span>
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex justify-end gap-2 border-t border-slate-100 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingBranch(null)}
+                    className="rounded-xl border border-slate-200 px-4 py-2 font-semibold text-slate-600 hover:bg-slate-50"
+                  >
+                    {lang === "ru" ? "Отмена" : "Bekor qilish"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingBranch || !editingBranch.name.trim()}
+                    onClick={async () => {
+                      const cleaned: BranchProfile = {
+                        ...editingBranch,
+                        name: editingBranch.name.trim(),
+                        photoUrl: editingBranch.photoUrl?.trim() || "",
+                        description: editingBranch.description?.trim() || "",
+                        locationUrl: editingBranch.locationUrl?.trim() || "",
+                      };
+                      const next = isNewBranch
+                        ? [...branchProfilesList, cleaned]
+                        : branchProfilesList.map((x) => (x.id === cleaned.id ? cleaned : x));
+                      await persistBranchProfiles(
+                        next,
+                        lang === "ru" ? "Филиал сохранён!" : "Filial saqlandi!"
+                      );
+                      setEditingBranch(null);
+                    }}
+                    className="rounded-xl bg-teal-700 px-5 py-2 font-bold text-white hover:bg-teal-800 disabled:opacity-50"
+                  >
+                    {savingBranch
+                      ? "..."
+                      : lang === "ru"
+                      ? "Сохранить"
+                      : "Saqlash"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

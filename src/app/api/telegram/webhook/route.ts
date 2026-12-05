@@ -8,7 +8,7 @@ import {
   normalizePhone,
   trackBotFunnelStep,
 } from "@/lib/supabase-db";
-import { sendTelegramMessage } from "@/lib/telegram";
+import { DEFAULT_BRANCH_PROFILES, sendTelegramMessage, sendTelegramPhoto } from "@/lib/telegram";
 import { handleOnboardingCallback, handleOnboardingMessage } from "@/lib/onboarding-bot";
 import { handleKdpCallback, handleKdpCommand } from "@/lib/kdp-bot";
 import { handleManagerCallback, handleManagerCommand } from "@/lib/manager-bot";
@@ -662,25 +662,75 @@ export async function POST(req: NextRequest) {
           .not("id", "like", "vac-city-%")
           .eq("branch", branch);
 
-        await editOrSend(
-          token,
-          chatId,
-          msgId,
+        // Tanlangan filial rasmi, ma'lumoti va lokatsiyasini vakansiyalardan oldin yuborish
+        const { data: setRow } = await sb
+          .from("ats_settings")
+          .select("data")
+          .eq("id", "default")
+          .maybeSingle();
+        const savedProfiles = Array.isArray(setRow?.data?.branchProfiles)
+          ? (setRow.data.branchProfiles as Array<{
+              name?: string;
+              photoUrl?: string;
+              description?: string;
+              locationUrl?: string;
+            }>)
+          : [];
+        const mergedProfiles =
+          savedProfiles.length > 0
+            ? savedProfiles
+            : DEFAULT_BRANCH_PROFILES;
+        const matchedBranch =
+          mergedProfiles.find(
+            (b) => (b.name || "").trim().toLowerCase() === branch.trim().toLowerCase()
+          ) ||
+          DEFAULT_BRANCH_PROFILES.find(
+            (b) => b.name.trim().toLowerCase() === branch.trim().toLowerCase()
+          );
+
+        const branchInfoParts: string[] = [`🏢 <b>${matchedBranch?.name || branch}</b>`];
+        if (matchedBranch?.description?.trim()) {
+          branchInfoParts.push(matchedBranch.description.trim());
+        }
+        if (matchedBranch?.locationUrl?.trim()) {
+          const cleanUrl = matchedBranch.locationUrl.trim();
+          branchInfoParts.push(
+            `📍 <b>Xaritada:</b> <a href="${cleanUrl}">Manzilni ko'rish ↗</a>`
+          );
+        }
+        const branchCaption = branchInfoParts.join("\n\n");
+
+        const vacMarkup = {
+          inline_keyboard: [
+            ...(openVacs || []).map((v) => [
+              {
+                text: `💼 ${v.position} (${v.headcount} ta o'rin)`,
+                callback_data: `vac:${v.id}`,
+              },
+            ]),
+            [{ text: "⬅️ Orqaga", callback_data: `reg:${st.region || ""}` }],
+          ],
+        };
+
+        const vacPromptText =
           (openVacs || []).length > 0
             ? `🏢 <b>${branch}</b> — Ochiq lavozimni tanlang:`
-            : `🏢 <b>${branch}</b> filialida hozircha ochiq vakansiyalar yo'q.`,
-          {
-            inline_keyboard: [
-              ...(openVacs || []).map((v) => [
-                {
-                  text: `💼 ${v.position} (${v.headcount} ta o'rin)`,
-                  callback_data: `vac:${v.id}`,
-                },
-              ]),
-              [{ text: "⬅️ Orqaga", callback_data: `reg:${st.region || ""}` }],
-            ],
-          }
-        );
+            : `🏢 <b>${branch}</b> filialida hozircha ochiq vakansiyalar yo'q.`;
+
+        if (matchedBranch?.photoUrl?.trim()) {
+          await sendTelegramPhoto(String(chatId), matchedBranch.photoUrl.trim(), branchCaption);
+          await sendTelegramMessage(String(chatId), vacPromptText, vacMarkup);
+        } else if (matchedBranch?.description?.trim() || matchedBranch?.locationUrl?.trim()) {
+          await editOrSend(
+            token,
+            chatId,
+            msgId,
+            `${branchCaption}\n\n${vacPromptText}`,
+            vacMarkup
+          );
+        } else {
+          await editOrSend(token, chatId, msgId, vacPromptText, vacMarkup);
+        }
         return NextResponse.json({ ok: true });
       }
 

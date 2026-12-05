@@ -241,6 +241,14 @@ export interface OnboardingFolderItem {
   enabled?: boolean;
 }
 
+export interface BranchProfile {
+  id: string;
+  name: string;
+  photoUrl?: string;
+  description?: string;
+  locationUrl?: string;
+}
+
 export interface SystemSettings {
   internalCandidateMinCategory: string;
   internalCandidateMinTenureMonths: number;
@@ -256,6 +264,7 @@ export interface SystemSettings {
   testDaySurveyItems?: SurveyQuestionItem[];
   welcomeBookText?: string;
   onboardingFolders?: OnboardingFolderItem[];
+  branchProfiles?: BranchProfile[];
   googleSpreadsheetId?: string;
   googleSpreadsheetUrl?: string;
   googleSheetsWebhookUrl?: string;

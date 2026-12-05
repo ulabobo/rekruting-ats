@@ -1,4 +1,49 @@
-import { OnboardingFolderItem, SurveyQuestionItem } from "@/types/ats";
+import { BranchProfile, OnboardingFolderItem, SurveyQuestionItem } from "@/types/ats";
+
+export const DEFAULT_BRANCH_PROFILES: BranchProfile[] = [
+  {
+    id: "br-aura-1",
+    name: "Aura-1",
+    photoUrl: "/filiallar/aura-1.jpg",
+    description: "",
+    locationUrl: "",
+  },
+  {
+    id: "br-aura-2",
+    name: "Aura-2",
+    photoUrl: "/filiallar/aura-2.jpg",
+    description: "",
+    locationUrl: "",
+  },
+  {
+    id: "br-aura-3",
+    name: "Aura-3",
+    photoUrl: "/filiallar/aura-3.jpg",
+    description: "",
+    locationUrl: "",
+  },
+  {
+    id: "br-aura-4",
+    name: "Aura-4",
+    photoUrl: "/filiallar/aura-4.jpg",
+    description: "",
+    locationUrl: "",
+  },
+  {
+    id: "br-bosh-ofis",
+    name: "Bosh ofis",
+    photoUrl: "",
+    description: "",
+    locationUrl: "",
+  },
+  {
+    id: "br-toshkent-ombor",
+    name: "Toshkent ombor",
+    photoUrl: "",
+    description: "",
+    locationUrl: "",
+  },
+];
 
 export async function sendTelegramMessage(
   chatId: string,
@@ -95,6 +140,13 @@ export async function sendTelegramPhoto(
   if (!token || !chatId) return { ok: false, error: "Token yoki Chat ID yo'q" };
 
   try {
+    if (photo.startsWith("/") && !photo.startsWith("//")) {
+      const baseUrl = (
+        process.env.NEXT_PUBLIC_APP_URL || "https://rekruting-ats.onrender.com"
+      ).replace(/\/$/, "");
+      photo = `${baseUrl}${photo}`;
+    }
+
     if (photo.startsWith("data:image/")) {
       const [header, b64] = photo.split(",");
       const mimeMatch = header.match(/data:(image\/[a-zA-Z0-9+.-]+);/);
